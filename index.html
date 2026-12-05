@@ -85,7 +85,7 @@ mark{background:#facc1540;color:inherit;border-radius:4px;padding:0 2px;box-shad
 
 .dchip{border:1px solid var(--br);background:var(--card);color:inherit;border-radius:999px;padding:4px 12px;font:inherit;font-size:13px}
 .dchip.on{background:var(--ac);color:#fff;border-color:var(--ac)}
-.tabsrow{display:flex;gap:6px;overflow-x:auto;direction:ltr}.tx{margin-top:12px;background:rgba(56,189,248,.09);border-right:4px solid var(--ac2);border-radius:12px;padding:12px 14px;font-size:16px;line-height:1.9;white-space:pre-wrap;user-select:text;-webkit-user-select:text}.chatbox{max-height:52vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:4px}.msg-u{align-self:flex-start;background:var(--ac);color:#fff;border-radius:14px 14px 14px 4px;padding:8px 12px;max-width:85%;font-size:15px;line-height:1.7}.msg-a{align-self:flex-end;background:var(--card);border:1px solid var(--br);border-radius:14px 14px 4px 14px;padding:8px 12px;max-width:88%;font-size:15px;line-height:1.8;user-select:text;-webkit-user-select:text}.txh{color:var(--ac2);font-weight:800;font-size:15px;margin-bottom:6px}.txb{color:var(--tx)}
+.tabsrow{display:flex;gap:6px;overflow-x:auto;direction:ltr}.tx{margin-top:12px;background:rgba(56,189,248,.09);border-right:4px solid var(--ac2);border-radius:12px;padding:12px 14px;font-size:16px;line-height:1.9;white-space:pre-wrap;user-select:text;-webkit-user-select:text}.txh{color:var(--ac2);font-weight:800;font-size:15px;margin-bottom:6px}.txb{color:var(--tx)}
 .ltab{flex:1;border:1px solid var(--br);background:var(--card);color:inherit;border-radius:12px;padding:10px 6px;font:inherit;font-weight:700;white-space:nowrap}
 .ltab.on{background:var(--ac);color:#fff;border-color:var(--ac)}
 .tc{padding:16px}.trow{direction:ltr;display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.th{margin:0 0 8px;text-align:start;font-size:18px;color:var(--ac)}.tb{white-space:pre-wrap;word-wrap:break-word;font-size:16px;line-height:1.9;user-select:text;-webkit-user-select:text}
@@ -626,7 +626,7 @@ async function doSearch(s,q,box){
   hits.forEach(function(r){box.appendChild(h("div",{class:"sec",style:"cursor:pointer",onclick:function(){go({name:"lecture",sid:s.id,id:r.x.id,tab:"explain",q:q})}},h("div",{class:"t"},h("div",{},"المحاضرة "+r.n+" · "+r.x.title),h("div",{class:"mut"},"…"+r.snip+"…"))))});
 }
 /* ---------- lecture (tabs) ---------- */
-var LTABS=[["explain","Learn"],["summary","Summary"],["cards","Cards"],["quiz","Quiz"],["ask","💬 اسأل"]];
+var LTABS=[["explain","Learn"],["summary","Summary"],["cards","Cards"],["quiz","Quiz"]];
 function hlUnits(units,hl){
   var out=units.map(function(u){return esc(u)});
   (hl||[]).forEach(function(t){var e=esc(t);for(var i=0;i<out.length;i++){var k=out[i].indexOf(e);if(k>=0){out[i]=out[i].slice(0,k)+"<mark>"+e+"</mark>"+out[i].slice(k+e.length);break}}});
@@ -650,21 +650,7 @@ async function vLecture(m){
   else if(wc(text)<40)box.appendChild(h("div",{class:"card empty"},"النص قليل جدا لعمل الأداة دي. ارفع ملف فيه نص أكتر."));
   else if(tab==="summary")tabSummary(box,text);
   else if(tab==="cards")runCards(box,makeCards(text,24));
-  else if(tab==="ask")tabAsk(box,s,l,units,text);
-  else{
-    var sub=h("div",{});
-    if(gKey()){var gqB=h("button",{class:"btn s sm","data-t":"gen-quiz",onclick:async function(){
-      gqB.disabled=true;gqB.textContent="جيميناي بيولّد أسئلة جديدة… ⏳";
-      try{
-        var qs=await genQuizQs(text);
-        sub.innerHTML="";runQuiz(sub,qs,true,s.id,text);
-      }catch(e){toast(e.message||"التوليد فشل، جرب تاني")}
-      gqB.disabled=false;gqB.textContent="🎲 كويز جديد بجيميناي (أسئلة متولدة من المحاضرة)";
-    }},"🎲 كويز جديد بجيميناي (أسئلة متولدة من المحاضرة)");
-    box.appendChild(h("div",{class:"row",style:"margin-bottom:8px"},gqB))}
-    box.appendChild(sub);
-    runQuiz(sub,makeMcq(text,10),true,s.id,text);
-  }
+  else runQuiz(box,makeMcq(text,10),true,s.id);
 }
 /* ---------- Gemini blended explanation ---------- */
 var GK="sheetat_gk",GM="sheetat_gm",GAPI="https://generativelanguage.googleapis.com/v1beta/";
@@ -856,65 +842,6 @@ function tabSummary(box,text){
   if(defs.length)box.appendChild(h("div",{class:"card"},h("h3",{},"تعريفات لقيتها"),defs.map(function(d){return h("div",{style:"margin:8px 0"},h("b",{style:"color:var(--ac)"},d.term+": "),d.def)})));
   markAct();save();
 }
-/* ---------- ask the lecture (Gemini chat) ---------- */
-function askPrompt(text,hist,q){
-  var t=text.length>24000?text.slice(0,24000):text;
-  var p="إنت مدرّس بتوضح لطالب من محاضرة هو بيذاكرها دلوقتي. جاوب على سؤاله بالعامية المصرية البسيطة، وبس من محتوى المحاضرة المكتوب تحت. لو الإجابة مش موجودة في المحاضرة، قول «مش موجود في المحاضرة دي» ولو فيه نقطة قريبة لخّصها. خلي الإجابة مركزة (٣-٦ جمل) إلا لو السؤال محتاج تفصيل أكتر.\n\n=== نص المحاضرة ===\n"+t+"\n=== آخر أسئلة وأجوبة ===\n";
-  hist.forEach(function(m){p+="س: "+m.q+"\nج: "+m.a+"\n"});
-  p+="=== السؤال دلوقتي ===\n"+q+"\n\nالإجابة بالعامية المصرية:";
-  return p;
-}
-async function genQuizQs(text){
-  var t=text.length>20000?text.slice(0,20000):text;
-  var p="من نص المحاضرة اللي تحت، اصنع 10 أسئلة اختيار من متعدد لتختبر فهم الطالب. رد بصيغة JSON فقط بدون أي كلام زيادة وبدون علامات markdown: مصفوفة من 10 عناصر، كل عنصر بالشكل {\"q\":\"نص السؤال\",\"o\":[\"اختيار1\",\"اختيار2\",\"اختيار3\",\"اختيار4\"],\"a\":\"الإجابة الصحيحة منسوخة حرفيا من الاختيارات\"}. الأسئلة بالعربي، والإجابات من نص المحاضرة بس. نوّع مستوى الصعوبة.\n\n=== نص المحاضرة ===\n"+t;
-  var out=await gGen(gKey(),p);
-  var m=out.replace(/```json|```/g,"").match(/\[[\s\S]*\]/);
-  if(!m)throw gerr("parse","جيميناي رجّع صيغة مش مفهومة. جرب تاني.");
-  var qs;try{qs=JSON.parse(m[0])}catch(e){throw gerr("parse","جيميناي رجّع صيغة مش مفهومة. جرب تاني.")}
-  qs=(qs||[]).filter(function(x){return x&&x.q&&Array.isArray(x.o)&&x.o.length>=3&&x.o.indexOf(x.a)>=0});
-  if(qs.length<4)throw gerr("parse","الأسئلة المتولدة قليلة أو ناقصة. جرب تاني.");
-  return qs;
-}
-function tabAsk(box,s,l,units,text){
-  var KEY="chat:"+l.id,hist=[],busy=false;
-  var list=h("div",{class:"chatbox","data-t":"ask-list"});
-  var inp=h("input",{type:"text","data-t":"ask-inp",placeholder:"اسأل أي حاجة في المحاضرة…",style:"flex:1"});
-  var send=h("button",{class:"btn","data-t":"ask-send"},"أرسل");
-  function escH(t){return t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\n/g,"<br>")}
-  function paint(){
-    list.innerHTML="";
-    if(!hist.length)list.appendChild(h("div",{class:"card empty"},"اسأل أي سؤال عن محتوى المحاضرة دي وهجاوبك منها بالعامية 👇"));
-    hist.forEach(function(m){
-      list.appendChild(h("div",{class:"msg-u"},m.q));
-      list.appendChild(h("div",{class:"msg-a",html:escH(m.a)}));
-    });
-    list.scrollTop=list.scrollHeight;
-  }
-  async function load(){try{var v=await dbGet("kv",KEY);hist=(v&&v.length)?v:[]}catch(e){hist=[]}paint()}
-  async function ask(){
-    var q=inp.value.trim();if(!q||busy)return;
-    if(!gKey()){toast("ضيف مفتاح جيميناي الأول من ☰");return}
-    busy=true;send.disabled=true;inp.disabled=true;
-    hist.push({q:q,a:"بفكر… ⏳"});paint();inp.value="";
-    try{
-      var a=await gGen(gKey(),askPrompt(text,hist.slice(-9,-1),q));
-      hist[hist.length-1].a=a;
-    }catch(e){
-      hist[hist.length-1].a="⚠️ "+(e.message||"حصل خطأ. جرب تاني.");
-    }
-    busy=false;send.disabled=false;inp.disabled=false;
-    try{await dbPut("kv",KEY,hist.slice(-40))}catch(e){}
-    paint();inp.focus();
-  }
-  send.onclick=ask;
-  inp.onkeydown=function(e){if(e.key==="Enter")ask()};
-  box.appendChild(h("div",{},
-    gKey()?null:h("div",{class:"info",style:"margin-bottom:8px"},"الميزة دي بتحتاج مفتاح جيميناي المجاني. ضيفه من القائمة ☰ ← «مفتاح Gemini» والشات هيشتغل."),
-    list,
-    h("div",{class:"row",style:"margin-top:8px;gap:6px"},inp,send),
-    h("div",{class:"mut",style:"font-size:12px;margin-top:6px"},"الرد بيتولد من نص المحاضرة بس، بمفتاح جيميناي بتاعك، والمحادثة بتتحفظ على جهازك.")));
-  load();
-}
 function runCards(box,cards){
   if(!cards.length){box.appendChild(h("div",{class:"card empty"},"ما قدرتش أطلع بطاقات من النص ده."));return}
   var i=0,back=false,known=0,unk=[];
@@ -932,7 +859,7 @@ function runCards(box,cards){
   }
   draw();
 }
-function runQuiz(box,qs,mcq,sid,text){
+function runQuiz(box,qs,mcq,sid){
   if(!qs.length){box.appendChild(h("div",{class:"card empty"},mcq?"النص مش كفاية لأسئلة اختيار من متعدد (محتاج مصطلحات أكتر).":"ما قدرتش أطلع أسئلة من النص ده."));return}
   var i=0,score=0;
   function draw(){
@@ -944,20 +871,9 @@ function runQuiz(box,qs,mcq,sid,text){
     box.appendChild(h("div",{class:"mut",style:"margin-bottom:6px"},"سؤال "+(i+1)+" من "+qs.length));
     var card=h("div",{class:"card"},h("div",{class:"q"},q.q));box.appendChild(card);
     var fb=h("div",{style:"margin-top:10px"});
-    function done(ok,picked){if(answered)return;answered=true;if(ok)score++;fb.appendChild(h("div",{class:ok?"info":"warn"},ok?"صح 👏":"الإجابة الصح: "+q.a));
-      if(!ok&&mcq&&text&&gKey()){var out=h("div",{class:"tx","data-t":"why-box",style:"display:none"});fb.appendChild(out);
-      var whyB=h("button",{class:"btn s sm","data-t":"why-wrong",style:"margin-right:8px",onclick:async function(){
-        whyB.disabled=true;whyB.textContent="بفكر… ⏳";
-        try{
-          var p="طالب بيذاكر محاضرة واتسأل سؤال اختيار من متعدد واختار إجابة غلط. اشرحله بالعامية المصرية البسيطة ليه إجابته غلط، وليه الإجابة الصحيحة هي الصح، اعتمادا على نص المحاضرة بس. خلي الشرح ٢-٤ جمل مركزة.\n\n=== نص المحاضرة ===\n"+text.slice(0,24000)+"\n=== السؤال ===\n"+q.q+"\n=== الاختيارات ===\n"+q.o.join(" / ")+"\nإجابة الطالب الغلط: "+picked+"\nالإجابة الصحيحة: "+q.a+"\n\nالشرح بالعامية المصرية:";
-          var a=await gGen(gKey(),p);
-          out.innerHTML="<div class=txh>🤔 ليه غلطت؟</div><div class=txb>"+a.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/\n/g,"<br>")+"</div>";
-          out.style.display="";whyB.remove();
-        }catch(e){whyB.disabled=false;whyB.textContent="🤔 ليه غلطت؟";toast(e.message||"حصل خطأ، جرب تاني")}
-      }},"🤔 ليه غلطت؟");fb.appendChild(whyB)}
-      fb.appendChild(h("div",{}));fb.appendChild(h("button",{class:"btn",onclick:function(){i++;draw()}},i+1>=qs.length?"النتيجة":"التالي"))}
+    function done(ok){if(answered)return;answered=true;if(ok)score++;fb.appendChild(h("div",{class:ok?"info":"warn"},ok?"صح 👏":"الإجابة الصح: "+q.a));fb.appendChild(h("button",{class:"btn",onclick:function(){i++;draw()}},i+1>=qs.length?"النتيجة":"التالي"))}
     if(mcq){q.o.forEach(function(o){var b=h("button",{class:"opt",onclick:function(){if(answered)return;var ok=normAr(o)===normAr(q.a);b.className="opt "+(ok?"good":"bad");
-      Array.prototype.forEach.call(card.querySelectorAll(".opt"),function(x){if(normAr(x.textContent)===normAr(q.a))x.className="opt good"});done(ok,o)}},o);card.appendChild(b)})}
+      Array.prototype.forEach.call(card.querySelectorAll(".opt"),function(x){if(normAr(x.textContent)===normAr(q.a))x.className="opt good"});done(ok)}},o);card.appendChild(b)})}
     else{var inp=h("input",{type:"text",placeholder:"اكتب الكلمة الناقصة",style:"margin-top:10px"});card.appendChild(inp);
       card.appendChild(h("button",{class:"btn",style:"margin-top:10px",onclick:function(){if(answered)return;done(stem(inp.value.trim())===stem(q.a)||normAr(inp.value.trim())===normAr(q.a))}},"تحقق"));
       card.appendChild(h("button",{class:"btn s",style:"margin:10px 8px 0",onclick:function(){done(false)}},"مش عارف"))}
@@ -1160,7 +1076,7 @@ var TOUR=[
  {v:{name:"home"},sel:"[data-t=tab-home]",t:"تاب «المواد»: كل موادك هنا ونسبة إنجاز كل مادة. اضغط على المادة عشان تفتحها."},
 {v:{name:"subject"},need:"subject",sel:"[data-t=s-search]",t:"البحث: اكتب أي كلمة وهيطلعلك المحاضرات اللي فيها."},
 {v:{name:"subject"},need:"subject",sel:"[data-t=s-secs]",t:"المحاضرات: كل ملف رفعته محاضرة. علّم المربع لما تخلصها، واستخدم ↑ ↓ لترتيبها، واضغط على اسمها لفتحها."},
-{v:{name:"lecture"},need:"lecture",sel:"[data-t=lec-tabs]",t:"جوه كل محاضرة 5 تابات: «Learn» (الشرح)، «Summary»، «Cards»، «Quiz»، و«💬 اسأل» (شات بيجاوب من نص المحاضرة بمفتاح جيميناي)."},
+{v:{name:"lecture"},need:"lecture",sel:"[data-t=lec-tabs]",t:"جوه كل محاضرة 4 تابات: «Learn» (الشرح، من غير سلايد العنوان)، «Summary»، «Cards»، و«Quiz» (اختيار من متعدد)."},
 {v:{name:"lecture"},need:"lecture",sel:"[data-t=bl-box]",t:"المحاضرات الإنجليزي: شرح بالعامية المصرية (60%) والإنجليزي (40%) بيتولد بجيميناي بمفتاحك المجاني، ويتحفظ على جهازك. من غير مفتاح هتشوف خطوات إضافة المفتاح.",fallback:"المحاضرات الإنجليزي بتتشرح بالعامية المصرية والإنجليزي بجيميناي (بمفتاحك المجاني من ☰ ← مفتاح Gemini). المحاضرات العربي بتظهر زي ما هي."},
 {v:{name:"lecture"},need:"lecture",sel:"[data-t=sec-text],[data-t=bl-cards]",t:"دوس على أي كلمة في الشرح (أو اسحب على جملة): هتظهر نافذة في النص فيها «ترجمة علمية» بالعربي (بمفتاح جيميناي) وزرار «نطق». دوس في أي مكان فاضي عشان تقفلها.",fallback:"حدد كلمة في الشرح بتظهر ترجمتها ونطقها."},
 {v:{name:"lecture"},need:"lecture",sel:"[data-t=sec-done]",t:"علّم «خلصت المحاضرة دي» وهتتحسب في الإحصائيات وخطة الامتحانات."},
