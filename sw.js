@@ -1,5 +1,5 @@
 const PREFIX = "sheetat-";
-const CACHE = PREFIX + "v16";
+const CACHE = PREFIX + "v17";
 const ASSETS = ["./", "index.html", "manifest.webmanifest", "icon.svg"];
 const LIBS = [
   "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js",
