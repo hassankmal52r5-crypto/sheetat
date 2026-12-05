@@ -336,7 +336,7 @@ async function addFiles(sid,files){
     }catch(err){notes.push(f.name+": "+(err&&err.message||"فشل"))}
   }
   try{await autoDiff(s)}catch(e){}
-  hideProg();save();render();
+  hideProg();save();render();pgScan();
   toast(added?("اتضاف "+added+" محاضرة"):"ما اتضافتش محاضرات");
   if(notes.length)setTimeout(function(){alert(notes.join("\n"))},300);
 }
@@ -599,38 +599,52 @@ async function gErrOf(r){
   if(r.status===400&&/api key|API_KEY/i.test(m+st)||r.status===401||r.status===403)return gerr("key","المفتاح مش مقبول (غلط أو متوقف). غيّره من القائمة ☰ ← «مفتاح Gemini».");
   return gerr("api","جيميناي رجّع خطأ ("+r.status+"). جرب تاني بعد شوية.");
 }
-async function gModel(key,force){
+var GL="sheetat_gl";
+async function gModels(key,force){
   var m="";try{m=localStorage.getItem(GM)||""}catch(e){}
-  if(m&&!force)return m;
+  var lad=[];if(!force){try{lad=JSON.parse(localStorage.getItem(GL)||"[]")}catch(e){}
+    if(lad.length){if(m&&lad.indexOf(m)>=0){lad=lad.filter(function(x){return x!==m});lad.unshift(m)}return lad}}
   var r;try{r=await fetch(GAPI+"models?pageSize=200&key="+encodeURIComponent(key))}catch(e){throw gerr("net","محتاج نت عشان تجهّز الشرح (مرة واحدة لكل محاضرة، وبعدها بيتحفظ للأوفلاين).")}
   if(!r.ok)throw await gErrOf(r);
-  var j=await r.json(),best=null,bv=-1,alt=[];
+  var j=await r.json(),fl=[],alt=[],hyd=false;
   (j.models||[]).forEach(function(x){
     var n=(x.name||"").replace("models/","");
     if((x.supportedGenerationMethods||[]).indexOf("generateContent")<0)return;
-    if(n==="gemini-4-hydrogen"){best=n;bv=1e9}
+    if(n==="gemini-4-hydrogen"){hyd=true;return}
     var mm=n.match(/^gemini-(\d+(?:\.\d+)?)-flash$/);
-    if(mm&&bv<1e9){var v=parseFloat(mm[1]);if(v>bv){bv=v;best=n}}
+    if(mm)fl.push([parseFloat(mm[1]),n]);
     else if(/flash/.test(n)&&!/preview|exp|image|tts|live|audio|thinking|8b|lite/.test(n))alt.push(n);
   });
-  best=best||alt.sort().pop()||"gemini-4-hydrogen";
-  try{localStorage.setItem(GM,best)}catch(e){}
-  return best;
+  fl.sort(function(a,b){return b[0]-a[0]});
+  lad=(hyd?["gemini-4-hydrogen"]:[]).concat(fl.map(function(x){return x[1]}),alt.sort());
+  if(!lad.length)lad=["gemini-4-hydrogen","gemini-2.5-flash"];
+  try{localStorage.setItem(GL,JSON.stringify(lad))}catch(e){}
+  return lad;
 }
+async function gModel(key,force){var lad=await gModels(key,force);return lad[0]}
 async function gGen(key,prompt){
-  var model=await gModel(key);
-  for(var a=0;a<3;a++){
-    var r;
-    try{r=await fetch(GAPI+"models/"+model+":generateContent?key="+encodeURIComponent(key),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0.4}})})}
-    catch(e){throw gerr("net","محتاج نت عشان تجهّز الشرح (مرة واحدة لكل محاضرة، وبعدها بيتحفظ للأوفلاين).")}
-    if(r.status===404&&a===0){model=await gModel(key,true);continue}
-    if((r.status===429||r.status===503)&&a<2){await sleep(9000*(a+1));continue}
-    if(!r.ok)throw await gErrOf(r);
-    var j=await r.json(),c=j.candidates&&j.candidates[0],t=c&&c.content&&c.content.parts?c.content.parts.map(function(p){return p.text||""}).join(""):"";
-    if(!t.trim())throw gerr("empty","جيميناي ما رجّعش نص للجزء ده (ممكن المحتوى اتحجب). جرب تاني.");
-    return t;
+  var models=await gModels(key),lastErr=null,relisted=false;
+  for(var mi=0;mi<models.length;mi++){
+    var model=models[mi],isLast=mi===models.length-1;
+    for(var a=0;a<(isLast?3:1);a++){
+      var r;
+      try{r=await fetch(GAPI+"models/"+model+":generateContent?key="+encodeURIComponent(key),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0.4}})})}
+      catch(e){throw gerr("net","محتاج نت عشان تجهّز الشرح (مرة واحدة لكل محاضرة، وبعدها بيتحفظ للأوفلاين).")}
+      if(r.status===404){if(!relisted){relisted=true;models=await gModels(key,true);mi=-1}break}
+      if(r.status===429||r.status===503){
+        lastErr=await gErrOf(r);
+        if(!isLast){await sleep(1200);break}
+        if(a<2){await sleep(9000*(a+1));continue}
+        throw lastErr;
+      }
+      if(!r.ok)throw await gErrOf(r);
+      var j=await r.json(),c=j.candidates&&j.candidates[0],t=c&&c.content&&c.content.parts?c.content.parts.map(function(p){return p.text||""}).join(""):"";
+      if(!t.trim())throw gerr("empty","جيميناي ما رجّعش نص للجزء ده (ممكن المحتوى اتحجب). جرب تاني.");
+      try{localStorage.setItem(GM,model)}catch(e){}
+      return t;
+    }
   }
-  throw gerr("api","جيميناي مشغول دلوقتي. جرب تاني بعد شوية.");
+  throw lastErr||gerr("api","جيميناي مشغول دلوقتي. جرب تاني بعد شوية.");
 }
 function blChunks(units,l){
   var blocks=[];
@@ -770,6 +784,74 @@ async function tabExplain(box,s,l,units,text){
   }
   if(!en)box.appendChild(rd);
 }
+/* ---------- background pre-generation ---------- */
+var LVPROMPT="Read this lecture text and write a two-level study summary IN ENGLISH. Return a JSON array of exactly 5 objects, one per high-yield point, ordered by importance. Each object has: \"t\" (short title, max 8 words), \"d\" (detailed explanation, 2 to 3 sentences, keep numbers, units and technical terms exactly as in the text), \"q\" (the same point compressed to ONE line, max 16 words, for last-minute review). Use only facts from the text. Return the JSON array only, no markdown.\n\n=== LECTURE TEXT ===\n";
+async function lvGen(text){
+  var key=gKey();if(!key)throw gerr("key","مفيش مفتاح.");
+  var out=await gGen(key,LVPROMPT+text.slice(0,18000));
+  var m=out.replace(/```json|```/g,"").match(/\[[\s\S]*\]/);if(!m)throw new Error("parse");
+  var a=JSON.parse(m[0]);if(!Array.isArray(a))throw new Error("parse");
+  a=a.filter(function(x){return x&&x.t&&x.d&&x.q}).slice(0,6).map(function(x){return{t:String(x.t),d:String(x.d),q:String(x.q)}});
+  if(a.length<3)throw new Error("parse");
+  return a;
+}
+async function gqGen(units,text){
+  var key=gKey();if(!key)throw gerr("key","مفيش مفتاح.");
+  var out=await gGen(key,gqPrompt(gqSample(text,14000),gqCount(text)));
+  var qs=gqParse(out);if(qs.length<4)throw new Error("parse");
+  return qs;
+}
+var PG={queue:[],running:false,failed:{},coolUntil:0};
+function pgFind(id){for(var i=0;i<S.subjects.length;i++){var f=S.subjects[i].lectures.filter(function(x){return x.id===id})[0];if(f)return f}return null}
+function pgPaint(){
+  var c=document.getElementById("pgchip"),n=PG.queue.length;
+  if(!n||!gKey()){if(c)c.remove();return}
+  if(!c){c=h("div",{id:"pgchip",style:"position:fixed;bottom:74px;left:12px;z-index:60;background:var(--card,#18232f);border:1px solid var(--br,#2a3b4d);border-radius:999px;padding:6px 12px;font-size:12.5px;color:var(--mut);box-shadow:0 2px 10px rgba(0,0,0,.25)"});document.body.appendChild(c)}
+  c.textContent="⏳ بيجهز الملخص والكويز في الخلفية · فاضل "+n;
+}
+var pgScanT=0;
+async function pgScan(){
+  if(!gKey()||!db||!S||!S.subjects)return;
+  var now=Date.now();if(now-pgScanT<4000)return;pgScanT=now;
+  PG.queue=PG.queue.filter(function(id){return pgFind(id)});
+  var ids=[];
+  S.subjects.forEach(function(s){s.lectures.slice().sort(function(a,b){return (a.done?1:0)-(b.done?1:0)}).forEach(function(l){ids.push(l.id)})});
+  for(var i=0;i<ids.length;i++){
+    var id=ids[i];
+    if(PG.queue.indexOf(id)>=0||PG.failed[id])continue;
+    try{
+      var units=await lecUnits(id),text=units.join("\n");
+      if(wc(text)<40)continue;
+      var lv=await dbGet("texts","lv:"+id),rec=await dbGet("texts","gq:"+id),sig=blSig(units);
+      var okLv=lv&&lv.sig===String(text.length)&&lv.pts&&lv.pts.length,okGq=rec&&rec.sig===sig&&rec.qs&&rec.qs.length;
+      if(!okLv||!okGq)PG.queue.push(id);
+    }catch(e){}
+  }
+  pgPaint();
+  if(!PG.running&&PG.queue.length)pgRun();
+}
+async function pgRun(){
+  if(PG.running||!PG.queue.length)return;
+  PG.running=true;pgPaint();
+  while(PG.queue.length){
+    if(!gKey()){PG.queue=[];break}
+    var id=PG.queue[0],l=pgFind(id);
+    if(!l){PG.queue.shift();continue}
+    try{
+      var units=await lecUnits(id),text=units.join("\n");
+      var lv=await dbGet("texts","lv:"+id);
+      if(!(lv&&lv.sig===String(text.length)&&lv.pts&&lv.pts.length)){var a=await lvGen(text);await dbPut("texts","lv:"+id,{sig:String(text.length),pts:a})}
+      var rec=await dbGet("texts","gq:"+id),sig=blSig(units);
+      if(!(rec&&rec.sig===sig&&rec.qs&&rec.qs.length)){var qs=await gqGen(units,text);await dbPut("texts","gq:"+id,{sig:sig,qs:qs})}
+      PG.queue.shift();pgPaint();
+    }catch(e){
+      if(e&&(e.kind==="rate"||e.kind==="net")){PG.coolUntil=Date.now()+(e.kind==="rate"?90000:30000);break}
+      PG.failed[id]=1;PG.queue.shift();pgPaint();
+    }
+  }
+  PG.running=false;pgPaint();
+  if(PG.queue.length){var w=Math.max(5000,PG.coolUntil-Date.now());setTimeout(function(){pgRun()},w)}
+}
 /* ---------- two-level summary ---------- */
 async function tabLevels(box,l,text){
   var card=h("div",{class:"card","data-t":"sec-levels"});card.appendChild(h("h3",{},"📝 ملخص بمستويين"));
@@ -793,11 +875,7 @@ async function tabLevels(box,l,text){
     if(!key){body.innerHTML="";body.appendChild(h("div",{dir:"rtl",style:"text-align:right"},h("div",{class:"mut",style:"margin-bottom:8px"},"الملخص بيتولّد بالإنجليزي بواسطة جيميناي. حط مفتاحك الأول (بيتخزن على جهازك بس):"),keyForm(function(){render()})));return}
     body.innerHTML="";body.appendChild(h("div",{dir:"rtl",class:"mut"},"جيميناي بيجهّز الملخص… ⏳"));
     try{
-      var out=await gGen(key,"Read this lecture text and write a two-level study summary IN ENGLISH. Return a JSON array of exactly 5 objects, one per high-yield point, ordered by importance. Each object has: \"t\" (short title, max 8 words), \"d\" (detailed explanation, 2 to 3 sentences, keep numbers, units and technical terms exactly as in the text), \"q\" (the same point compressed to ONE line, max 16 words, for last-minute review). Use only facts from the text. Return the JSON array only, no markdown.\n\n=== LECTURE TEXT ===\n"+text.slice(0,18000));
-      var m=out.replace(/```json|```/g,"").match(/\[[\s\S]*\]/);if(!m)throw new Error("parse");
-      var a=JSON.parse(m[0]);if(!Array.isArray(a))throw new Error("parse");
-      a=a.filter(function(x){return x&&x.t&&x.d&&x.q}).slice(0,6).map(function(x){return{t:String(x.t),d:String(x.d),q:String(x.q)}});
-      if(a.length<3)throw new Error("parse");
+      var a=await lvGen(text);
       pts=a;if(ck)await dbPut("texts",ck,{sig:sig,pts:a});paint();
     }catch(e){
       body.innerHTML="";body.appendChild(h("div",{dir:"rtl",class:"warn"},(e&&e.message&&e.message!=="parse")?e.message:"الملخص اللي رجع مش مفهوم. جرب تاني.",h("div",{style:"margin-top:8px"},h("button",{class:"btn sm","data-t":"lv-retry",onclick:function(){gen(true)}},"حاول تاني"))));
@@ -964,9 +1042,7 @@ async function tabGenQuiz(box,s,l,units,text){
     }
     job.running=true;progress();
     try{
-      var out=await gGen(key,gqPrompt(gqSample(text,14000),n));
-      var qs=gqParse(out);
-      if(qs.length<4)throw gerr("empty","الأسئلة اللي رجعت مش مفهومة. جرب تاني.");
+      var qs=await gqGen(units,text);
       await dbPut("texts",ck,{sig:sig,qs:qs});cached=qs;
       job.running=false;job.qs=qs;play(qs);
     }catch(e){job.running=false;fail(e)}
@@ -1472,7 +1548,7 @@ document.addEventListener("contextmenu",function(e){if(e.target&&e.target.closes
 (function(){var st=document.createElement("style");st.textContent=".tc,.tc *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.tc{touch-action:pan-y}::highlight(selmk){background:#fbbf24;color:#1a1200}.selov{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:95;display:flex;align-items:center;justify-content:center;padding:16px}.selbox{width:100%;max-width:460px;max-height:80vh;overflow:auto;background:var(--card);border:1px solid var(--ac);border-radius:18px;padding:14px;box-shadow:0 12px 40px #000c}.selrow{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px}.selscs{display:flex;gap:6px}.selsc{border:1px solid var(--br);background:var(--card2);color:var(--mut);border-radius:99px;padding:5px 14px;font-size:14px}.selsc.on{background:var(--ac);color:#04251c;border-color:var(--ac);font-weight:700}.selsn{font-size:17px;line-height:1.7;margin-bottom:10px;padding:8px 10px;background:var(--card2);border-radius:10px;max-height:9em;overflow:auto;-webkit-user-select:none;user-select:none}.selres{margin-top:2px}.seltx{font-size:17px;line-height:1.8;margin-bottom:8px;white-space:pre-wrap}.selbox .btn.sm{padding:8px 12px;font-size:14px}.selbox button:disabled{opacity:.6}";document.head.appendChild(st)})();
 
 /* ---------- boot ---------- */
-function online(){var d=$("#dot");if(d)d.classList.toggle("on",navigator.onLine)}
+function online(){var d=$("#dot");if(d)d.classList.toggle("on",navigator.onLine);if(navigator.onLine)pgScan()}
 async function boot(){
   try{db=await idb();S=await dbGet("kv","state")}catch(e){S=null;document.body.insertAdjacentHTML("afterbegin","<div class='warn'>التخزين المحلي مش متاح في المتصفح ده</div>")}
   S=Object.assign(defState(),S||{});if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(function(){});if(!db){db={transaction:function(){throw new Error("no-idb")}}}
@@ -1484,6 +1560,7 @@ async function boot(){
   try{await migrate();for(var q=0;q<S.subjects.length;q++){var sq=S.subjects[q];if(!sq.dman&&!sq.dscore)await autoDiff(sq)}}catch(e){console.error(e)}
   try{history.replaceState({v:{name:"home"}},"")}catch(e){}
   render();
+  setTimeout(function(){pgScan()},2500);
   if(!S.tourDone)setTimeout(startTour,500);
   if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(function(){});
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(function(){});
