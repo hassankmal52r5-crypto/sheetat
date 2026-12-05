@@ -216,12 +216,6 @@ function blankOf(sent,f){
 function makeBlanks(text,n){
   var f=freqMap(text),sc=scoreSents(text).filter(function(x){return x.t.length>=6}).sort(function(a,b){return b.v-a.v}).slice(0,Math.max(n*2,12));
   var out=[];pick(sc,sc.length).forEach(function(x){if(out.length>=n)return;var b=blankOf(x.s,f);if(b)out.push(b)});return out}
-function makeCards(text,n){
-  var cards=definitions(text).map(function(d){return {q:d.term,a:d.def}});
-  if(cards.length<n){var f=freqMap(text);scoreSents(text).sort(function(a,b){return b.v-a.v}).slice(0,n*2).forEach(function(x){
-    if(cards.length>=n)return;var b=blankOf(x.s,f);if(b)cards.push({q:b.q,a:b.a+"\n\n"+x.s})})}
-  return pick(cards,n);
-}
 function makeMcq(text,n){
   var defs=definitions(text),kw=keywords(text,60).map(function(x){return x.w}),qs=[];
   var terms=defs.map(function(d){return d.term}),kwGood=kw.filter(function(w){return (w.length>=6||/^[A-Z\u0600-\u06FF]/.test(w))&&!STOP[normAr(w)]}).slice(0,25);if(kwGood.length<6)kwGood=kw;
@@ -568,7 +562,7 @@ async function doSearch(s,q,box){
   hits.forEach(function(r){box.appendChild(h("div",{class:"sec",style:"cursor:pointer",onclick:function(){go({name:"lecture",sid:s.id,id:r.x.id,tab:"explain",q:q})}},h("div",{class:"t"},h("div",{},"المحاضرة "+r.n+" · "+r.x.title),h("div",{class:"mut"},"…"+r.snip+"…"))))});
 }
 /* ---------- lecture (tabs) ---------- */
-var LTABS=[["explain","Learn"],["summary","Summary"],["cards","Cards"],["quiz","Quiz"]];
+var LTABS=[["explain","Learn"],["summary","Summary"],["quiz","Quiz"]];
 function hlUnits(units,hl){
   var out=units.map(function(u){return esc(u)});
   (hl||[]).forEach(function(t){var e=esc(t);for(var i=0;i<out.length;i++){var k=out[i].indexOf(e);if(k>=0){out[i]=out[i].slice(0,k)+"<mark>"+e+"</mark>"+out[i].slice(k+e.length);break}}});
@@ -591,7 +585,6 @@ async function vLecture(m){
   if(tab==="explain")await tabExplain(box,s,l,units,text);
   else if(wc(text)<40)box.appendChild(h("div",{class:"card empty"},"النص قليل جدا لعمل الأداة دي. ارفع ملف فيه نص أكتر."));
   else if(tab==="summary")await tabSummary(box,s,l,text);
-  else if(tab==="cards")runCards(box,makeCards(text,24));
   else await tabGenQuiz(box,s,l,units,text);
 }
 /* ---------- Gemini blended explanation ---------- */
@@ -869,23 +862,6 @@ async function tabSummary(box,s,l,text){
   if(defs.length)box.appendChild(h("div",{class:"card"},h("h3",{},"تعريفات لقيتها"),defs.map(function(d){return h("div",{style:"margin:8px 0"},h("b",{style:"color:var(--ac)"},d.term+": "),d.def)})));
   markAct();save();
 }
-function runCards(box,cards){
-  if(!cards.length){box.appendChild(h("div",{class:"card empty"},"ما قدرتش أطلع بطاقات من النص ده."));return}
-  var i=0,back=false,known=0,unk=[];
-  function draw(){
-    box.innerHTML="";
-    if(i>=cards.length){box.appendChild(h("div",{class:"card empty"},h("h3",{},"خلصت!"),"عرفت "+known+" من "+cards.length,h("div",{class:"row",style:"justify-content:center;margin-top:12px"},
-      unk.length?h("button",{class:"btn",onclick:function(){cards=unk;unk=[];i=0;known=0;back=false;draw()}},"كرّر اللي ما عرفتوش"):null)));S.stats.quizzes.push({d:today(),sid:view.sid,sc:known,tot:cards.length,k:"cards"});markAct();save();return}
-    var c=cards[i];
-    box.appendChild(h("div",{class:"mut",style:"text-align:center;margin-bottom:6px"},(i+1)+" / "+cards.length));
-    box.appendChild(h("div",{class:"fc"+(back?" back":""),onclick:function(){back=!back;draw()}},back?c.a:c.q));
-    box.appendChild(h("div",{class:"mut",style:"text-align:center;margin:6px"},"اضغط على البطاقة عشان تقلبها"));
-    box.appendChild(h("div",{class:"row",style:"justify-content:center;margin-top:8px"},
-      h("button",{class:"btn",onclick:function(){known++;i++;back=false;draw()}},"✅ عرفتها"),
-      h("button",{class:"btn s",onclick:function(){unk.push(c);i++;back=false;draw()}},"🔁 لسه")));
-  }
-  draw();
-}
 function runQuiz(box,qs,mcq,sid){
   if(!qs.length){box.appendChild(h("div",{class:"card empty"},mcq?"النص مش كفاية لأسئلة اختيار من متعدد (محتاج مصطلحات أكتر).":"ما قدرتش أطلع أسئلة من النص ده."));return}
   var i=0,score=0;
@@ -1113,7 +1089,7 @@ function vExams(m){
       var s=pt.e.s;wrap.appendChild(h("div",{style:"margin:6px 0"},h("b",{style:"color:"+s.color},s.name),h("span",{class:"mut"}," · "+pt.hrs+" ساعة"+(pt.rev?" · مراجعة":""))));
       if(pt.rev)wrap.appendChild(h("div",{class:"mut"},"راجع كل المحاضرات + اعمل اختبارات اختيار من متعدد"));
       else if(pt.secs.length)pt.secs.forEach(function(sec){wrap.appendChild(h("label",{class:"task"},h("input",{type:"checkbox",checked:sec.done,onchange:function(){sec.done=this.checked;if(sec.done)markAct();save();render()}}),sec.title))});
-      else wrap.appendChild(h("div",{class:"mut"},pt.e.un?"تدريب: بطاقات واختبارات على اللي خلصته":"كل المحاضرات خلصت. اعمل تدريب."));
+      else wrap.appendChild(h("div",{class:"mut"},pt.e.un?"تدريب: اختبارات على اللي خلصته":"كل المحاضرات خلصت. اعمل تدريب."));
     });
     m.appendChild(wrap);
   });
@@ -1207,7 +1183,7 @@ var TOUR=[
  {v:{name:"home"},sel:"[data-t=tab-home]",t:"تاب «المواد»: كل موادك هنا ونسبة إنجاز كل مادة. اضغط على المادة عشان تفتحها."},
 {v:{name:"subject"},need:"subject",sel:"[data-t=s-search]",t:"البحث: اكتب أي كلمة وهيطلعلك المحاضرات اللي فيها."},
 {v:{name:"subject"},need:"subject",sel:"[data-t=s-secs]",t:"المحاضرات: كل ملف رفعته محاضرة. علّم المربع لما تخلصها، واستخدم ↑ ↓ لترتيبها، واضغط على اسمها لفتحها."},
-{v:{name:"lecture"},need:"lecture",sel:"[data-t=lec-tabs]",t:"جوه كل محاضرة 4 تابات: «Learn» (الشرح، من غير سلايد العنوان)، «Summary»، «Cards»، و«Quiz» (اختيار من متعدد)."},
+{v:{name:"lecture"},need:"lecture",sel:"[data-t=lec-tabs]",t:"جوه كل محاضرة 3 تابات: «Learn» (الشرح، من غير سلايد العنوان)، «Summary»، و«Quiz» (اختيار من متعدد)."},
 {v:{name:"lecture"},need:"lecture",sel:"[data-t=bl-box]",t:"المحاضرات الإنجليزي: شرح بالعامية المصرية (60%) والإنجليزي (40%) بيتولد بجيميناي بمفتاحك المجاني، ويتحفظ على جهازك. من غير مفتاح هتشوف خطوات إضافة المفتاح.",fallback:"المحاضرات الإنجليزي بتتشرح بالعامية المصرية والإنجليزي بجيميناي (بمفتاحك المجاني من ☰ ← مفتاح Gemini). المحاضرات العربي بتظهر زي ما هي."},
 {v:{name:"lecture"},need:"lecture",sel:"[data-t=sec-text],[data-t=bl-cards]",t:"دوس على أي كلمة في الشرح (أو اسحب على جملة): هتظهر نافذة في النص فيها «ترجمة علمية» بالعربي (بمفتاح جيميناي) وزرار «نطق». دوس في أي مكان فاضي عشان تقفلها.",fallback:"حدد كلمة في الشرح بتظهر ترجمتها ونطقها."},
 {v:{name:"lecture"},need:"lecture",sel:"[data-t=sec-done]",t:"علّم «خلصت المحاضرة دي» وهتتحسب في الإحصائيات وخطة الامتحانات."},
@@ -1512,7 +1488,7 @@ async function boot(){
   if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(function(){});
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(function(){});
 }
-window.Sheetat={summarize:summarize,keywords:keywords,definitions:definitions,makeCards:makeCards,makeMcq:makeMcq,makeBlanks:makeBlanks,diffScore:diffScore,autoDiff:autoDiff,dropTitle:dropTitle,cleanFront:cleanFront,isEnglish:isEnglish,migrate:migrate,planExams:planExams,allocate:allocate,get S(){return S},set S(v){S=v},addDays:addDays,today:today,parseFile:parseFile,addFiles:addFiles,go:go,render:render,boot:boot,CDN:CDN};
+window.Sheetat={summarize:summarize,keywords:keywords,definitions:definitions,makeMcq:makeMcq,makeBlanks:makeBlanks,diffScore:diffScore,autoDiff:autoDiff,dropTitle:dropTitle,cleanFront:cleanFront,isEnglish:isEnglish,migrate:migrate,planExams:planExams,allocate:allocate,get S(){return S},set S(v){S=v},addDays:addDays,today:today,parseFile:parseFile,addFiles:addFiles,go:go,render:render,boot:boot,CDN:CDN};
 boot();
 })();
 </script></body></html>
