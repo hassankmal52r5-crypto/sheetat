@@ -224,7 +224,7 @@ function makeCards(text,n){
 }
 function makeMcq(text,n){
   var defs=definitions(text),kw=keywords(text,60).map(function(x){return x.w}),qs=[];
-  var terms=defs.map(function(d){return d.term}),kwGood=kw.filter(function(w){return w.length>=6||/^[A-Z\u0600-\u06FF]/.test(w)}).slice(0,25);if(kwGood.length<6)kwGood=kw;
+  var terms=defs.map(function(d){return d.term}),kwGood=kw.filter(function(w){return (w.length>=6||/^[A-Z\u0600-\u06FF]/.test(w))&&!STOP[normAr(w)]}).slice(0,25);if(kwGood.length<6)kwGood=kw;
   function opts(ans,pool){var a=normAr(ans),seen={},d=[];
     pick(pool.filter(function(x){return normAr(x)!==a}),pool.length).forEach(function(x){var k=normAr(x);if(!seen[k]&&d.length<3){seen[k]=1;d.push(x)}});
     if(d.length<3)return null;return pick(d.concat([ans]),4)}
