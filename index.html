@@ -504,8 +504,72 @@ function addSubject(){
   });
 }
 function pickFiles(sid){
-  var inp=h("input",{type:"file",multiple:true,accept:".pdf,.docx,.pptx,.txt,.md,image/*"});
+  modal([h("h3",{},"📥 إضافة ملفات"),
+    h("button",{class:"opt","data-t":"pf-docs",onclick:function(){this.closest(".modal")._rm();setTimeout(function(){pickInput(sid,".pdf,.docx,.pptx,.txt,.md")},50)}},"📄 ملفات من الجهاز (PDF, Word, PowerPoint, نص)"),
+    h("button",{class:"opt","data-t":"pf-imgs",onclick:function(){this.closest(".modal")._rm();setTimeout(function(){pickInput(sid,"image/*")},50)}},"🖼️ صور من الكاميرا أو الاستوديو"),
+    h("button",{class:"opt","data-t":"pf-drive",onclick:function(){this.closest(".modal")._rm();setTimeout(function(){driveModal(sid)},50)}},"☁️ من جوجل درايف (رابط مشاركة)")]);
+}
+function pickInput(sid,accept){
+  var inp=h("input",{type:"file",multiple:true,accept:accept});
   inp.onchange=function(){if(inp.files.length)addFiles(sid,Array.prototype.slice.call(inp.files))};inp.click();
+}
+/* ---------- Google Drive import ---------- */
+function drvId(u){
+  var m=String(u).match(/(?:\/file\/d\/|\/d\/|[?&]id=)([\w-]{10,})/);
+  return m?m[1]:null;
+}
+async function drvErr(r){
+  var j=null;try{j=await r.json()}catch(e){}
+  var rs=((j&&j.error&&j.error.errors&&j.error.errors[0]||{}).reason)||"",msg=(j&&j.error&&j.error.message)||"";
+  if(rs==="accessNotConfigured"||/has not been used|is disabled|not been enabled|SERVICE_DISABLED/i.test(msg))return gerr("drvoff","drvoff");
+  if(r.status===404)return gerr("drv404","drv404");
+  if(r.status===403)return gerr("drv403","drv403");
+  return gerr("drv","drive "+r.status);
+}
+function driveModal(sid){
+  var m;
+  function body(){
+    if(!gKey())return [h("div",{class:"mut",style:"margin-bottom:8px"},"الجلب من درايف بيستخدم نفس مفتاح جيميناي بتاعك (بيتخزن على جهازك بس). احفظه الأول:"),keyForm(function(){m._rm();setTimeout(function(){driveModal(sid)},50)})];
+    var inp=h("input",{type:"text","data-t":"drv-url",placeholder:"https://drive.google.com/file/d/…",autocomplete:"off",autocapitalize:"off",spellcheck:"false",dir:"ltr"});
+    var msg=h("div",{class:"mut"},"");
+    var go=h("button",{class:"btn","data-t":"drv-go",onclick:async function(){
+      var id=drvId(inp.value);
+      if(!id){msg.textContent="الرابط ده مش واضح. انسخ رابط الملف كامل من درايف.";return}
+      msg.textContent="";go.disabled=true;
+      try{
+        showProg("جاري الفحص في درايف…");
+        var key=gKey();
+        var r=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(id)+"?fields=name,mimeType,size&key="+encodeURIComponent(key));
+        if(!r.ok)throw await drvErr(r);
+        var meta=await r.json();
+        var name=meta.name||"drive-file",mt=meta.mimeType||"";
+        if(mt==="application/vnd.google-apps.folder"){hideProg();go.disabled=false;msg.textContent="ده لينك فولدر. ابعت لينك ملف واحد (كل ملف بيبقى محاضرة).";return}
+        var url;
+        if(mt.indexOf("application/vnd.google-apps.")===0){url="https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(id)+"/export?mimeType=application%2Fpdf&key="+encodeURIComponent(key);name=name.replace(/\.[^.]+$/,"")+".pdf";mt="application/pdf"}
+        else url="https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(id)+"?alt=media&key="+encodeURIComponent(key);
+        showProg("جاري تحميل "+name+"…");
+        var r2=await fetch(url);
+        if(!r2.ok)throw await drvErr(r2);
+        var blob=await r2.blob();
+        hideProg();
+        var f=new File([blob],name,{type:mt||blob.type||""});
+        m._rm();
+        addFiles(sid,[f]);
+      }catch(e){
+        hideProg();go.disabled=false;
+        if(e&&e.kind==="drvoff"){msg.textContent="";msg.appendChild(h("div",{class:"warn",dir:"auto"},"مفتاحك شغال، بس خدمة «Google Drive API» مش مفعّلة في مشروع جوجل بتاع المفتاح. افتح console.cloud.google.com ← APIs & services ← Enabled APIs ← «+ Enable APIs» ← دور على Google Drive API وفعّلها، وارجع جرب هنا."))}
+        else if(e&&e.kind==="drv404")msg.textContent="الملف مش موجود أو الرابط ناقص.";
+        else if(e&&e.kind==="drv403")msg.textContent="الملف مش متاح. في درايف: ⋮ جنب الملف ← مشاركة ← خلّي الوصول «أي شخص لديه الرابط» ← انسخ الرابط وجرب تاني.";
+        else msg.textContent="فشل الجلب من درايف. اتأكد من النت وجرب تاني.";
+      }
+    }},"⬇️ جلب الملف");
+    return [
+      h("div",{class:"mut",style:"margin-bottom:8px"},"في درايف: دوس ⋮ جنب الملف ← مشاركة ← خلّيها «أي شخص لديه الرابط» ← انسخ الرابط والصقه هنا. ملفات Google Docs/Slides بتتجاب PDF على طول."),
+      inp,
+      h("div",{class:"row",style:"margin-top:10px"},go),
+      msg];
+  }
+  m=modal([h("h3",{},"☁️ إضافة من جوجل درايف")].concat(body()));
 }
 /* ---------- subject ---------- */
 function subjStats(s){
@@ -1014,7 +1078,7 @@ var TOUR=[
 {v:{name:"subject"},need:"subject",sel:"[data-t=s-secs]",t:"المحاضرات: كل ملف رفعته محاضرة. علّم المربع لما تخلصها، واستخدم ↑ ↓ لترتيبها، واضغط على اسمها لفتحها."},
 {v:{name:"lecture"},need:"lecture",sel:"[data-t=lec-tabs]",t:"جوه كل محاضرة 4 تابات: «Learn» (الشرح، من غير سلايد العنوان)، «Summary»، «Cards»، و«Quiz» (اختيار من متعدد)."},
 {v:{name:"lecture"},need:"lecture",sel:"[data-t=bl-box]",t:"المحاضرات الإنجليزي: شرح بالعامية المصرية (60%) والإنجليزي (40%) بيتولد بجيميناي بمفتاحك المجاني، ويتحفظ على جهازك. من غير مفتاح هتشوف خطوات إضافة المفتاح.",fallback:"المحاضرات الإنجليزي بتتشرح بالعامية المصرية والإنجليزي بجيميناي (بمفتاحك المجاني من ☰ ← مفتاح Gemini). المحاضرات العربي بتظهر زي ما هي."},
-{v:{name:"lecture"},need:"lecture",sel:"[data-t=sec-text],[data-t=bl-cards]",t:"دوس على أي كلمة في الشرح: هتظهر نافذة في النص فيها «ترجمة علمية» بالعربي (بمفتاح جيميناي) وزرار «نطق»، وتقدر تختار كلمة أو جملة أو فقرة. دوس في أي مكان فاضي عشان تقفلها.",fallback:"حدد كلمة في الشرح بتظهر ترجمتها ونطقها."},
+{v:{name:"lecture"},need:"lecture",sel:"[data-t=sec-text],[data-t=bl-cards]",t:"دوس على أي كلمة في الشرح (أو اسحب على جملة): هتظهر نافذة في النص فيها «ترجمة علمية» بالعربي (بمفتاح جيميناي) وزرار «نطق». دوس في أي مكان فاضي عشان تقفلها.",fallback:"حدد كلمة في الشرح بتظهر ترجمتها ونطقها."},
 {v:{name:"lecture"},need:"lecture",sel:"[data-t=sec-done]",t:"علّم «خلصت المحاضرة دي» وهتتحسب في الإحصائيات وخطة الامتحانات."},
  {v:{name:"schedule"},sel:"[data-t=tab-schedule]",t:"تاب «جدول المذاكرة»."},
  {v:{name:"schedule"},sel:"[data-t=sch-cfg]",t:"حدد كام ساعة فاضية في كل يوم. الجدول بيتوزع على موادك لوحده، ولو ضفت أو حذفت مادة بيتعدل."},
@@ -1204,8 +1268,7 @@ function selRender(){
       sp=h("button",{class:"btn s sm","data-t":"sel-speak",onclick:function(){selSpeak(text,selLang(text),sp)}},"🔊 نطق"),
       tr=h("button",{class:"btn sm","data-t":"sel-tr",onclick:function(){selTranslate(text,res,tr)}},"🌐 ترجمة علمية"),
       x=h("button",{class:"btn d sm","aria-label":"إغلاق","data-t":"sel-close",onclick:selHide},"✕");
-  function scb(k,l){return h("button",{class:"selsc"+(SELX.sc===k?" on":""),"data-t":"sel-sc-"+k,onclick:function(){try{window.speechSynthesis&&window.speechSynthesis.cancel()}catch(e){}if(selApply(k))selRender()}},l)}
-  var box=h("div",{class:"selbox","data-t":"sel-sheet"},h("div",{class:"selrow"},h("div",{class:"selscs"},scb("w","كلمة"),scb("s","جملة"),scb("p","فقرة")),x),snip,h("div",{class:"selrow",style:"justify-content:flex-start"},tr,sp),res);
+  var box=h("div",{class:"selbox","data-t":"sel-sheet"},h("div",{class:"selrow"},h("span",{class:"mut",style:"font-size:12px"},"دوس على كلمة أو اسحب على اللي عايزه"),x),snip,h("div",{class:"selrow",style:"justify-content:flex-start"},tr,sp),res);
   var ov=h("div",{class:"selov","data-t":"sel-ov"},box);
   ov.addEventListener("click",function(e){if(e.target===ov)selHide()});
   document.body.appendChild(ov);SELX.ov=ov;
@@ -1243,13 +1306,63 @@ async function selTranslate(text,res,btn){
 }
 document.addEventListener("click",function(e){
   if(SELX.ov)return;
+  if(SELX.drag&&Date.now()-SELX.drag<450){SELX.drag=0;return}
   var t=e.target;if(!t||!t.closest)return;
   if(t.closest("button,a,input,textarea,select,summary,.selov"))return;
   if(!t.closest(".tc"))return;
   selOpen(e.clientX,e.clientY);
 });
+/* custom drag-select inside .tc (native selection stays off -> no Google sheet) */
+(function(){
+  var a=null;
+  function offIn(root,r){
+    var n=r.startContainer,ns=selNodes(root),acc=0;
+    for(var i=0;i<ns.length;i++){if(ns[i]===n)return acc+r.startOffset;acc+=ns[i].nodeValue.length}
+    return null;
+  }
+  function paint(){
+    var w1=selScope(a.root,a.off,"w"),w2=selScope(a.root,a.off2!=null?a.off2:a.off,"w");
+    var lo=Math.min(w1[0],w2[0]),hi=Math.max(w1[1],w2[1]);
+    var rg=selMake(a.root,lo,hi);if(!rg)return null;
+    selClearHl();try{if(window.CSS&&CSS.highlights&&typeof Highlight!=="undefined")CSS.highlights.set("selmk",new Highlight(rg))}catch(err){}
+    return rg;
+  }
+  document.addEventListener("pointerdown",function(e){
+    if(SELX.ov)return;
+    var t=e.target;if(!t||!t.closest)return;
+    if(t.closest("button,a,input,textarea,select,summary,.selov"))return;
+    if(!t.closest(".tc"))return;
+    var r=selPoint(e.clientX,e.clientY);if(!r)return;
+    var root=selBlock(r.startContainer);if(!root||!r.startContainer.parentElement.closest(".tc"))return;
+    var off=offIn(root,r);if(off==null)return;
+    a={root:root,off:off,x0:e.clientX,y0:e.clientY,on:false,id:e.pointerId};
+  },true);
+  document.addEventListener("pointermove",function(e){
+    if(!a||e.pointerId!==a.id)return;
+    var dx=e.clientX-a.x0,dy=e.clientY-a.y0;
+    if(!a.on){if(Math.abs(dx)>10&&Math.abs(dx)>Math.abs(dy)*1.2)a.on=true;else return}
+    var r=selPoint(e.clientX,e.clientY);
+    if(r){var o2=offIn(a.root,r);if(o2!=null)a.off2=o2}
+    paint();
+    e.preventDefault();
+  },{capture:true,passive:false});
+  document.addEventListener("pointerup",function(e){
+    if(!a||e.pointerId!==a.id)return;
+    var was=a.on;
+    if(!was){a=null;return}
+    var rg=paint();a=null;
+    SELX.drag=Date.now();
+    if(!rg)return;
+    var t=rg.toString().replace(/\s+/g," ").trim();
+    if(!t||t.length<2){selClearHl();return}
+    if(t.length>700)t=t.slice(0,700);
+    SELX.text=t;
+    selRender();
+  },true);
+  document.addEventListener("pointercancel",function(){a=null;selClearHl()},true);
+})();
 document.addEventListener("contextmenu",function(e){if(e.target&&e.target.closest&&e.target.closest(".tc"))e.preventDefault()});
-(function(){var st=document.createElement("style");st.textContent=".tc,.tc *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}::highlight(selmk){background:#fbbf24;color:#1a1200}.selov{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:95;display:flex;align-items:center;justify-content:center;padding:16px}.selbox{width:100%;max-width:460px;max-height:80vh;overflow:auto;background:var(--card);border:1px solid var(--ac);border-radius:18px;padding:14px;box-shadow:0 12px 40px #000c}.selrow{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px}.selscs{display:flex;gap:6px}.selsc{border:1px solid var(--br);background:var(--card2);color:var(--mut);border-radius:99px;padding:5px 14px;font-size:14px}.selsc.on{background:var(--ac);color:#04251c;border-color:var(--ac);font-weight:700}.selsn{font-size:17px;line-height:1.7;margin-bottom:10px;padding:8px 10px;background:var(--card2);border-radius:10px;max-height:9em;overflow:auto;-webkit-user-select:none;user-select:none}.selres{margin-top:2px}.seltx{font-size:17px;line-height:1.8;margin-bottom:8px;white-space:pre-wrap}.selbox .btn.sm{padding:8px 12px;font-size:14px}.selbox button:disabled{opacity:.6}";document.head.appendChild(st)})();
+(function(){var st=document.createElement("style");st.textContent=".tc,.tc *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.tc{touch-action:pan-y}::highlight(selmk){background:#fbbf24;color:#1a1200}.selov{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:95;display:flex;align-items:center;justify-content:center;padding:16px}.selbox{width:100%;max-width:460px;max-height:80vh;overflow:auto;background:var(--card);border:1px solid var(--ac);border-radius:18px;padding:14px;box-shadow:0 12px 40px #000c}.selrow{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px}.selscs{display:flex;gap:6px}.selsc{border:1px solid var(--br);background:var(--card2);color:var(--mut);border-radius:99px;padding:5px 14px;font-size:14px}.selsc.on{background:var(--ac);color:#04251c;border-color:var(--ac);font-weight:700}.selsn{font-size:17px;line-height:1.7;margin-bottom:10px;padding:8px 10px;background:var(--card2);border-radius:10px;max-height:9em;overflow:auto;-webkit-user-select:none;user-select:none}.selres{margin-top:2px}.seltx{font-size:17px;line-height:1.8;margin-bottom:8px;white-space:pre-wrap}.selbox .btn.sm{padding:8px 12px;font-size:14px}.selbox button:disabled{opacity:.6}";document.head.appendChild(st)})();
 
 /* ---------- boot ---------- */
 function online(){var d=$("#dot");if(d)d.classList.toggle("on",navigator.onLine)}
