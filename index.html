@@ -1038,7 +1038,7 @@ var TOUR=[
  {v:{name:"exams"},sel:"[data-t=ex-dates]",t:"اكتب تاريخ امتحان كل مادة. لو حددت أكتر من مادة الخطة بتتقسم بينهم وتدي الأقرب أولوية."},
  {v:{name:"exams"},sel:"[data-t=ex-budget]",t:"كام ساعة تقدر تذاكر في اليوم؟ على أساسها بتتحسب الخطة، وبيحذرك لو الوقت ضيق."},
  {v:{name:"stats"},sel:"[data-t=tab-stats]",t:"تاب «إحصائيات»: المحاضرات اللي خلصت، وقت المذاكرة، نتايج الاختبارات، والأيام المتتالية، وأيام باقية على كل امتحان."},
- {v:{name:"stats"},sel:"[data-t=pomo]",t:"زرار 🍅 بومودورو: مؤقت تركيز (جولة ساعتين تركيز وبعدها 15 دقيقة راحة، وتقدر تغيرهم). دقايق التركيز بتتحسب في وقت المذاكرة والأيام المتتالية. بيشتغل أوفلاين، وبيظهر عداد صغير تحت لو قفلت النافذة."},
+ {v:{name:"stats"},sel:"[data-t=pomo]",t:"زرار 🍅 بومودورو: مؤقت تركيز (25 دقيقة تركيز و5 راحة، 4 جولات وبعدها راحة طويلة 15 دقيقة، وتقدر تغير الأرقام). دقايق التركيز بتتحسب في وقت المذاكرة والأيام المتتالية. بيشتغل أوفلاين، وبيظهر عداد صغير تحت لو قفلت النافذة."},
  {v:{name:"stats"},sel:"[data-t=menu]",t:"زرار القائمة ☰: نسخة احتياطية للتصدير والاستيراد (لنقل بياناتك لجهاز تاني)، وتجهيز قراءة الصور للأوفلاين، وإعادة الجولة."},
  {v:{name:"stats"},sel:"[data-t=help]",t:"زرار ؟ بيعيد الجولة دي في أي وقت. التطبيق بيشتغل أوفلاين بعد ما تفتحه مرتين وانت متصل. ذاكر بنشاط! 🌟"}
 ];
@@ -1074,40 +1074,51 @@ async function tourStep(){
 
 /* ---------- pomodoro ---------- */
 var PM={panel:null,tick:0};
-function pm(){if(!S.pomo)S.pomo={focus:120,brk:15,run:null,sid:null};return S.pomo}
+function pm(){if(!S.pomo)S.pomo={};var p=S.pomo;if(p.v!==2){p.v=2;p.focus=25;p.brk=5;p.lbrk=15;p.cyc=4;p.round=1;p.run=null}if(!p.round)p.round=1;return p}
 function fmtClock(sec){sec=Math.max(0,Math.ceil(sec));var m=Math.floor(sec/60),x=sec%60;return (m<10?"0":"")+m+":"+(x<10?"0":"")+x}
 function beep(){try{var C=window.AudioContext||window.webkitAudioContext,a=new C(),t=a.currentTime;[0,.25,.5].forEach(function(o){var s=a.createOscillator(),g=a.createGain();s.frequency.value=880;g.gain.value=.2;s.connect(g);g.connect(a.destination);s.start(t+o);s.stop(t+o+.15)})}catch(e){}try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
-function pomoStart(phase){var p=pm(),d=(phase==="focus"?p.focus:p.brk)*60;p.run={phase:phase,dur:d,left:d,paused:false,last:Date.now()};save();pomoUpdate()}
-function pomoToggle(){var p=pm();if(!p.run){pomoStart("focus");return}p.run.paused=!p.run.paused;p.run.last=Date.now();save();pomoUpdate()}
-function pomoReset(){pm().run=null;save();pomoUpdate()}
-function pomoSkip(){var p=pm();if(!p.run)return;if(p.run.phase==="focus")pomoStart("break");else pomoReset()}
+function pomoDur(p,ph){return (ph==="focus"?p.focus:ph==="long"?p.lbrk:p.brk)*60}
+function pomoSave(){var p=pm();p.ts=Date.now();try{localStorage.setItem("sheetat_pm",JSON.stringify({v:2,focus:p.focus,brk:p.brk,lbrk:p.lbrk,cyc:p.cyc,round:p.round,sid:p.sid,run:p.run,ts:p.ts}))}catch(e){}save()}
+function pomoStart(phase,at){var p=pm(),d=pomoDur(p,phase),n=at||Date.now();p.run={phase:phase,dur:d,left:d,paused:false,last:n,end:n+d*1000};pomoSave();pomoUpdate()}
+function pomoNext(p,ph){if(ph==="focus")return p.round>=p.cyc?"long":"break";p.round=ph==="long"?1:p.round+1;return "focus"}
+function pomoToggle(){var p=pm();if(!p.run){pomoStart("focus");return}var r=p.run,n=Date.now();if(r.paused){r.paused=false;r.end=n+r.left*1000}else{r.left=Math.max(0,(r.end-n)/1000);r.paused=true}r.last=n;pomoSave();pomoUpdate()}
+function pomoReset(){var p=pm();p.run=null;p.round=1;pomoSave();pomoUpdate()}
+function pomoSkip(){var p=pm();if(!p.run)return;pomoStart(pomoNext(p,p.run.phase))}
 function pomoCredit(sec){if(sec<=0)return;var p=pm(),d=today(),k=p.sid&&subj(p.sid)?p.sid:"_free",t=S.stats.time;t[d]=t[d]||{};t[d][k]=(t[d][k]||0)+sec;markAct()}
-function pomoTick(){
-  var p=pm(),r=p.run;
-  if(r&&!r.paused){
-    var now=Date.now(),d=Math.min((now-r.last)/1000,r.left);r.last=now;
-    if(r.phase==="focus")pomoCredit(d);
-    r.left-=d;
-    if(r.left<=0.05){
-      beep();
-      if(r.phase==="focus"){S.stats.pomo=S.stats.pomo||{};S.stats.pomo[today()]=(S.stats.pomo[today()]||0)+1;toast("خلصت جلسة تركيز 🍅 خد استراحة");pomoStart("break")}
-      else{toast("خلصت الاستراحة. جاهز لجلسة جديدة؟");p.run=null}
-      save();
-    }
-    if(++PM.tick%5===0)save();
+function pomoTick(quiet){
+  var p=pm(),r=p.run,ch=false,last=null,guard=0;
+  while(r&&!r.paused&&guard++<200){
+    if(!r.end)r.end=r.last+r.left*1000;
+    var now=Date.now(),upto=Math.min(now,r.end);
+    if(r.phase==="focus")pomoCredit(Math.max(0,(upto-r.last)/1000));
+    r.last=upto;r.left=Math.max(0,(r.end-now)/1000);ch=true;
+    if(now<r.end)break;
+    var endAt=r.end,ph=r.phase;
+    if(now-endAt>12*3600*1000){p.run=r=null;last="stop";break}
+    if(ph==="focus"){S.stats.pomo=S.stats.pomo||{};S.stats.pomo[today()]=(S.stats.pomo[today()]||0)+1}
+    var nx=pomoNext(p,ph),d2=pomoDur(p,nx);last=ph;
+    r=p.run={phase:nx,dur:d2,left:d2,paused:false,last:endAt,end:endAt+d2*1000};
   }
+  if(last){if(!quiet)beep();toast(last==="focus"?"خلصت جلسة تركيز 🍅 وقت استراحة":last==="long"?"خلصت الاستراحة الطويلة. جولة جديدة!":last==="stop"?"الجلسة وقفت لأنك غبت كتير":"خلصت الاستراحة. نرجع للتركيز 💪")}
+  if(last||(ch&&++PM.tick%5===0)){pomoSave()}
   pomoUpdate();
+}
+function pomoRestore(){
+  try{var o=JSON.parse(localStorage.getItem("sheetat_pm")||"null"),p=pm();
+    if(o&&o.v===2&&(o.ts||0)>(p.ts||0)){p.focus=o.focus||p.focus;p.brk=o.brk||p.brk;p.lbrk=o.lbrk||p.lbrk;p.cyc=o.cyc||p.cyc;p.round=o.round||1;p.sid=o.sid;p.run=o.run;p.ts=o.ts}}catch(e){}
+  var p2=pm();if(p2.run&&!p2.run.paused&&!p2.run.end)p2.run.end=(p2.run.last||Date.now())+p2.run.left*1000;
+  pomoTick(true);
 }
 function pomoUpdate(){
   var p=pm(),r=p.run,pill=$("#pill");
   if(pill){
-    if(r){pill.style.display="block";pill.textContent=(r.phase==="focus"?"🍅 ":"☕ ")+fmtClock(r.left)+(r.paused?" ⏸":"")}
+    if(r){pill.style.display="block";pill.textContent=(r.phase==="focus"?"🍅 ":"☕ ")+fmtClock(r.left)+" · "+p.round+"/"+p.cyc+(r.paused?" ⏸":"")}
     else pill.style.display="none";
   }
   var P=PM.panel;
   if(P&&document.body.contains(P.m)){
     P.time.textContent=fmtClock(r?r.left:p.focus*60);
-    P.label.textContent=r?(r.phase==="focus"?"وقت التركيز":"استراحة")+(r.paused?" (متوقف)":""):"جاهز";
+    P.label.textContent=(r?(r.phase==="focus"?"وقت التركيز":r.phase==="long"?"استراحة طويلة ☕":"استراحة قصيرة")+(r.paused?" (متوقف)":""):"جاهز")+" · جولة "+p.round+" من "+p.cyc;
     P.go.textContent=!r?"ابدأ التركيز":(r.paused?"كمّل":"إيقاف مؤقت");
     P.bar.style.width=(r?Math.round((1-r.left/r.dur)*100):0)+"%";
     P.today.textContent="جلسات النهارده: "+((S.stats.pomo&&S.stats.pomo[today()])||0);
@@ -1121,11 +1132,11 @@ function pomoPanel(){
       label=h("div",{class:"mut",style:"text-align:center"},""),
       bar=h("i",{}),go=h("button",{class:"btn","data-t":"pm-go",onclick:pomoToggle},"ابدأ التركيز"),
       today2=h("div",{class:"mut",style:"text-align:center;margin-top:8px"},"");
-  var subSel=h("select",{onchange:function(){p.sid=this.value||null;save()}},h("option",{value:""},"بدون مادة"),S.subjects.map(function(x){return h("option",{value:x.id,selected:p.sid===x.id},x.name)}));
-  function num(lbl,key,min,max){var i=h("input",{type:"number",min:min,max:max,value:p[key],"data-t":"pm-"+key});i.onchange=function(){var v=Math.round(+i.value);if(!(v>=min))v=min;if(v>max)v=max;i.value=v;p[key]=v;if(!p.run)pomoUpdate();save()};return h("label",{style:"flex:1"},h("div",{class:"mut"},lbl),i)}
+  var subSel=h("select",{onchange:function(){p.sid=this.value||null;pomoSave()}},h("option",{value:""},"بدون مادة"),S.subjects.map(function(x){return h("option",{value:x.id,selected:p.sid===x.id},x.name)}));
+  function num(lbl,key,min,max){var i=h("input",{type:"number",min:min,max:max,value:p[key],"data-t":"pm-"+key});i.onchange=function(){var v=Math.round(+i.value);if(!(v>=min))v=min;if(v>max)v=max;i.value=v;p[key]=v;if(key==="cyc"&&p.round>v)p.round=v;if(!p.run)pomoUpdate();pomoSave()};return h("label",{style:"flex:1"},h("div",{class:"mut"},lbl),i)}
   var m=modal([h("h3",{},"🍅 بومودورو"),time,label,h("div",{class:"bar",style:"margin:10px 0"},bar),
     h("div",{class:"row",style:"justify-content:center"},go,h("button",{class:"btn s","data-t":"pm-skip",onclick:pomoSkip},"تخطي"),h("button",{class:"btn s",onclick:pomoReset},"إعادة")),
-    today2,h("div",{class:"row",style:"margin-top:14px"},num("دقايق التركيز","focus",1,240),num("دقايق الاستراحة","brk",1,60)),
+    today2,h("div",{class:"row",style:"margin-top:14px"},num("دقايق التركيز","focus",1,240),num("استراحة قصيرة","brk",1,60)),h("div",{class:"row",style:"margin-top:8px"},num("استراحة طويلة","lbrk",1,120),num("جولات قبل الطويلة","cyc",1,12)),
     h("label",{style:"display:block;margin-top:10px"},h("div",{class:"mut"},"تتحسب على مادة"),subSel),
     h("div",{class:"mut",style:"margin-top:10px"},"دقايق التركيز بتتضاف على وقت المذاكرة والأيام المتتالية في الإحصائيات. بيشتغل أوفلاين.")]);
   PM.panel={m:m,time:time,label:label,bar:bar,go:go,today:today2};pomoUpdate();
@@ -1137,8 +1148,9 @@ async function boot(){
   try{db=await idb();S=await dbGet("kv","state")}catch(e){S=null;document.body.insertAdjacentHTML("afterbegin","<div class='warn'>التخزين المحلي مش متاح في المتصفح ده</div>")}
   S=Object.assign(defState(),S||{});if(!db){db={transaction:function(){throw new Error("no-idb")}}}
   $("#help").onclick=startTour;$("#menu").onclick=menu;$("#pomo").onclick=pomoPanel;$("#pill").onclick=pomoPanel;
-  if(S.pomo&&S.pomo.run){S.pomo.run.paused=true;S.pomo.run.last=Date.now()}
-  setInterval(pomoTick,1000);
+  pomoRestore();
+  setInterval(function(){pomoTick()},1000);
+  document.addEventListener("visibilitychange",function(){if(document.hidden)pomoSave();else pomoTick(true)});window.addEventListener("pagehide",pomoSave);
   window.addEventListener("online",online);window.addEventListener("offline",online);online();
   try{await migrate();for(var q=0;q<S.subjects.length;q++){var sq=S.subjects[q];if(!sq.dman&&!sq.dscore)await autoDiff(sq)}}catch(e){console.error(e)}
   try{history.replaceState({v:{name:"home"}},"")}catch(e){}
