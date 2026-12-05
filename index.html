@@ -423,7 +423,7 @@ window.addEventListener("popstate",function(e){
   if(tourEl){tourEl.remove();tourEl=null}
   if(hist.length>1)hist.pop();view=v;hist[hist.length-1]=v;render();
 });
-var TABS=[["home","المواد","📚"],["schedule","جدول المذاكرة","🗓️"],["exams","الامتحانات","🎯"],["stats","إحصائيات","📊"]];
+var TABS=[["home","المواد","📚"],["schedule","جدول المذاكرة","🗓️"],["exams","الامتحانات","🎯"],["stats","إحصائيات","📊"],["backup","نسخة احتياطية","💾"]];
 function renderTabs(){
   var n=$("#tabs");n.innerHTML="";
   var cur=(view.name==="schedule"||view.name==="exams"||view.name==="stats")?view.name:"home";
@@ -431,7 +431,7 @@ function renderTabs(){
 }
 function render(){
   renderTabs();var m=$("#view");m.innerHTML="";m.classList.toggle("wide",view.name==="lecture");
-  var f={home:vHome,subject:vSubject,lecture:vLecture,schedule:vSchedule,exams:vExams,stats:vStats}[view.name];
+  var f={home:vHome,subject:vSubject,lecture:vLecture,schedule:vSchedule,exams:vExams,stats:vStats,backup:vBackup}[view.name];
   Promise.resolve(f(m)).catch(function(e){m.appendChild(h("div",{class:"warn"},"حصل خطأ: "+e.message))});
 }
 function backBtn(label,to){return h("button",{class:"btn s sm",onclick:function(){var pv=hist[hist.length-2];if(pv&&pv.name===to.name&&pv.sid===to.sid)history.back();else go(to,true)}},"→ "+(label||"رجوع"))}
@@ -1073,6 +1073,19 @@ function vStats(m){
       h("div",{class:"bar",style:"margin-top:5px"},h("i",{style:"width:"+p.pct+"%;background:"+s.color})))})));
 }
 function stat(v,l){return h("div",{class:"stat"},h("b",{},v),l)}
+
+function vBackup(m){
+  m.appendChild(h("h2",{},"💾 نسخة احتياطية"));
+  m.appendChild(h("div",{class:"card"},
+    h("h3",{},"احفظ نسخة على جهازك"),
+    h("div",{class:"mut",style:"margin-bottom:10px"},"كل حاجة في التطبيق — المواد والمحاضرات والملفات والتقدم والإحصائيات والكويزات المتولدة — بتتخزن على جهازك بس. احفظ نسخة كل ما تخلص تحديث عشان لو حصل أي حاجة للموبايل أو المتصفح ترجّعها بزرار."),
+    h("button",{class:"btn","data-t":"bk-export",onclick:function(){exportAll()}},"💾 حفظ نسخة احتياطية (ملف ZIP)")));
+  m.appendChild(h("div",{class:"card"},
+    h("h3",{},"استرجاع نسخة"),
+    h("div",{class:"mut",style:"margin-bottom:10px"},"اختار ملف النسخة (.zip) اللي حفظته قبل كده. الاسترجاع بيمسح البيانات الحالية في الجهاز ده ويحط محتوى النسخة."),
+    h("button",{class:"btn s","data-t":"bk-import",onclick:function(){importAll()}},"📥 استرجاع من ملف")));
+  m.appendChild(h("div",{class:"card mut"},"نصيحة: بعد ما تضيف أو تخلص مواد، عدي هنا واحفظ نسخة جديدة. الزرارين دول موجودين كمان في قائمة ☰ فوق."));
+}
 
 /* ---------- backup ---------- */
 async function exportAll(){
