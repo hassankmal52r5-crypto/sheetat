@@ -943,7 +943,7 @@ async function tabGenQuiz(box,s,l,units,text){
       h("button",{class:"btn s sm",onclick:async function(){await dbDel("texts",ck);render()}},"ولّد من جديد"),
       h("div",{class:"mut"},"كويز متولد ✨ · الأسئلة English والتصحيح عربي/إنجليزي"));
   }
-  if(cached){box.appendChild(head());runQuiz(box,cached,true,s.id);return}
+  if(cached){box.appendChild(head());var qz=h("div",{});box.appendChild(qz);runQuiz(qz,cached,true,s.id);return}
   if(job.running){box.appendChild(h("div",{class:"card empty"},"⏳ جاري توليد الكويز… ممكن ياخد دقيقة. لو خرجت ورجعت هتلاقيه جاهز."));return}
   var msg=h("div",{class:"mut",style:"margin-top:8px"},"");
   var btn=h("button",{class:"btn","data-t":"gq-go",onclick:function(){start()}},"✨ ولّد الكويز");
