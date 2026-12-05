@@ -648,7 +648,7 @@ async function vLecture(m){
   var box=h("div",{style:"margin-top:12px"});m.appendChild(box);
   if(tab==="explain")await tabExplain(box,s,l,units,text);
   else if(wc(text)<40)box.appendChild(h("div",{class:"card empty"},"النص قليل جدا لعمل الأداة دي. ارفع ملف فيه نص أكتر."));
-  else if(tab==="summary")tabSummary(box,text);
+  else if(tab==="summary")await tabSummary(box,s,l,text);
   else if(tab==="cards")runCards(box,makeCards(text,24));
   else runQuiz(box,makeMcq(text,10),true,s.id);
 }
@@ -834,10 +834,26 @@ async function tabExplain(box,s,l,units,text){
   }
   if(!en)box.appendChild(rd);
 }
-function tabSummary(box,text){
-  var ss=summarize(text),kw=keywords(text,12);
-  box.appendChild(h("div",{class:"card"},h("h3",{},"أهم الجمل"),h("ol",{style:"padding-right:22px;margin:0"},ss.map(function(x){return h("li",{style:"margin:8px 0"},x)}))));
-  if(kw.length)box.appendChild(h("div",{class:"card"},h("h3",{},"كلمات مفتاحية"),kw.map(function(k){return h("span",{class:"chip",style:"margin:3px"},k.w+" ×"+k.c)})));
+async function tabSummary(box,s,l,text){
+  var card=h("div",{class:"card"});card.appendChild(h("h3",{},"⭐ نقاط high yield"));
+  var body=h("div",{});card.appendChild(body);box.appendChild(card);
+  function paint(pts){body.innerHTML="";var ul=h("ul",{style:"padding-right:22px;margin:0"});pts.forEach(function(p){ul.appendChild(h("li",{style:"margin:8px 0"},p))});body.appendChild(ul)}
+  var cached=l?await dbGet("texts","hy:"+l.id):null;
+  if(cached&&cached.pts&&cached.pts.length){paint(cached.pts)}
+  else if(gKey()){
+    body.appendChild(h("div",{class:"mut"},"جيميناي بيطلّع نقاط high yield من المحاضرة… ⏳"));
+    try{
+      var out=await gGen(gKey(),"From this lecture text, extract the 12 highest-yield study points a student must know for the exam. Rules: each point is ONE short line (at most 18 words) stating a fact, not a copied sentence; keep numbers, units and technical terms exactly as in the text; answer in the same language as the text; return a JSON array of 12 strings only, no markdown, no extra text.\n\n=== LECTURE TEXT ===\n"+text.slice(0,18000));
+      var m=out.replace(/```json|```/g,"").match(/\[[\s\S]*\]/);if(!m)throw new Error("parse");
+      var pts=JSON.parse(m[0]);if(!Array.isArray(pts)||!pts.length)throw new Error("parse");
+      pts=pts.map(String).filter(function(p){return p.trim()}).slice(0,14);
+      if(l)await dbPut("texts","hy:"+l.id,{pts:pts});
+      paint(pts);
+    }catch(e){paint(summarize(text,12));body.appendChild(h("div",{class:"mut",style:"margin-top:8px;font-size:13px"},"التوليد فشل، فالنقاط دي مستخرجة آليًا من النص."))}
+  } else {
+    paint(summarize(text,12));
+    body.appendChild(h("div",{class:"mut",style:"margin-top:8px;font-size:13px"},"النقاط دي مستخرجة آليًا. حط مفتاح جيميناي من تبويب الشرح عشان تتولّد بالذكاء الاصطناعي."));
+  }
   var defs=definitions(text).slice(0,12);
   if(defs.length)box.appendChild(h("div",{class:"card"},h("h3",{},"تعريفات لقيتها"),defs.map(function(d){return h("div",{style:"margin:8px 0"},h("b",{style:"color:var(--ac)"},d.term+": "),d.def)})));
   markAct();save();
