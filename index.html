@@ -89,6 +89,7 @@ mark{background:#facc1540;color:inherit;border-radius:4px;padding:0 2px;box-shad
 .ltab{flex:1;border:1px solid var(--br);background:var(--card);color:inherit;border-radius:12px;padding:10px 6px;font:inherit;font-weight:700;white-space:nowrap}
 .ltab.on{background:var(--ac);color:#fff;border-color:var(--ac)}
 .ul{font-size:12px;opacity:.6;margin-bottom:2px}.uh{border:0;border-top:1px dashed var(--br);margin:10px 0}
+.dchip.d1{background:#34d399;border-color:#34d399;color:#06281d}.dchip.d2{background:#fbbf24;border-color:#fbbf24;color:#2b2000}.dchip.d3{background:#f87171;border-color:#f87171;color:#2e0707}
 </style></head><body>
 <header><h1>📖 شيتات</h1><div class="dot" id="dot"><i></i>متصل</div><button class="ib" id="pomo" data-t="pomo" aria-label="بومودورو">🍅</button><button class="ib" id="help" data-t="help" aria-label="مساعدة">؟</button><button class="ib" id="menu" data-t="menu" aria-label="القائمة">☰</button></header>
 <main id="view"></main>
@@ -337,6 +338,7 @@ async function addFiles(sid,files){
       save();
     }catch(err){notes.push(f.name+": "+(err&&err.message||"فشل"))}
   }
+  try{await autoDiff(s)}catch(e){}
   hideProg();save();render();
   toast(added?("اتضاف "+added+" محاضرة"):"ما اتضافتش محاضرات");
   if(notes.length)setTimeout(function(){alert(notes.join("\n"))},300);
@@ -405,6 +407,26 @@ function askText(title,val,cb){
   setTimeout(function(){i.focus()},50);
 }
 /* ---------- home ---------- */
+/* ---------- auto difficulty ---------- */
+function diffScore(text){
+  var tk=toks(text),n=tk.length;if(n<30)return null;
+  var ar=(text.match(/[\u0600-\u06FF]/g)||[]).length>(text.match(/[A-Za-z]/g)||[]).length;
+  var LW=ar?7:9,long=0,len=0;tk.forEach(function(w){len+=w.length;if(w.length>=LW)long++});
+  var sents=text.split(/[.!?؟\n]+/).filter(function(x){return wc(x)>=3}),avgS=sents.length?n/sents.length:15;
+  var digits=(text.match(/[0-9=+\-*\/%<>^]/g)||[]).length/Math.max(1,text.length);
+  var size=Math.min(1.2,n/12000*1.2),lr=Math.min(1,long/n/(ar?0.35:0.22)),sl=Math.min(1,Math.max(0,(avgS-10)/20)),sym=Math.min(.6,digits*12);
+  return {score:size+lr*1.0+sl*0.8+sym,words:n};
+}
+async function autoDiff(s){
+  if(s.dman||!s.lectures||!s.lectures.length)return;
+  var txt="";for(var i=0;i<s.lectures.length&&txt.length<300000;i++)txt+=(await lecUnits(s.lectures[i].id)).join("\n")+"\n";
+  var r=diffScore(txt);if(!r)return;
+  var d=r.score<1.25?1:r.score<2.1?2:3;s.diff=d;s.dscore=Math.round(r.score*100)/100;save();
+}
+function diffMenu(s){
+  var m=modal([h("h3",{},"صعوبة «"+s.name+"»"),h("p",{class:"mut"},"التطبيق بيحسبها لوحده من محتوى الملفات (حجم المحتوى، طول الجمل، كثافة المصطلحات). تقدر تغيرها يدويا لو شايفها غلط."),
+    h("button",{class:"opt","data-t":"d-auto",onclick:async function(){s.dman=false;m.remove();await autoDiff(s);save();render()}},"🤖 تلقائي"+(s.dman?"":" ✓"))].concat(DIFFS.map(function(d){return h("button",{class:"opt",onclick:function(){s.dman=true;s.diff=d[0];save();m.remove();render()}},d[1]+(s.dman&&s.diff===d[0]?" ✓":""))})));
+}
 var DIFFS=[[1,"سهلة"],[2,"متوسطة"],[3,"صعبة"]];
 function progressOf(s){var tot=s.lectures.length,d=s.lectures.filter(function(x){return x.done}).length;return {tot:tot,done:d,pct:tot?Math.round(d/tot*100):0}}
 function vHome(m){
@@ -413,8 +435,9 @@ function vHome(m){
   if(!S.subjects.length){m.appendChild(h("div",{class:"card empty"},h("div",{style:"font-size:42px"},"📚"),h("p",{},"لسه ما فيش مواد. اضغط «إضافة مادة»، اكتب اسمها وارفع ملفاتها (PDF أو Word أو PowerPoint أو صور). كل ملف بيبقى محاضرة."),h("p",{class:"mut"},"كل حاجة بتتخزن في جهازك وتشتغل من غير نت.")));return}
   S.subjects.forEach(function(s){
     var p=progressOf(s);
-    var diff=h("div",{class:"row","data-t":"card-diff",style:"margin-top:8px;gap:6px",onclick:function(e){e.stopPropagation()}},
-      DIFFS.map(function(d){return h("button",{class:"chip dchip"+(s.diff===d[0]?" on":""),onclick:function(e){e.stopPropagation();s.diff=d[0];save();render()}},d[1])}));
+    var dl=(DIFFS.filter(function(d){return d[0]===s.diff})[0]||DIFFS[1])[1];
+    var diff=h("div",{class:"row","data-t":"card-diff",style:"margin-top:8px;gap:6px"},
+      h("span",{class:"chip dchip on d"+s.diff},"الصعوبة: "+dl),h("span",{class:"mut",style:"font-size:12px"},s.dman?"(اخترتها بنفسك)":(s.lectures.length?"(اتحسبت تلقائي من المحتوى)":"(هتتحسب بعد رفع الملفات)")));
     m.appendChild(h("div",{class:"card subj",onclick:function(){go({name:"subject",sid:s.id})}},
       h("div",{class:"sw",style:"background:"+s.color}),
       h("div",{class:"grow"},h("h3",{style:"margin:0"},s.name),h("div",{class:"mut"},s.lectures.length+" محاضرة · خلصت "+p.done),
@@ -427,6 +450,7 @@ function subjMenu(s){
   var m=modal([h("h3",{},s.name),
     h("button",{class:"opt","data-t":"m-up",onclick:function(){pickFiles(s.id);m.remove()}},"＋ رفع ملفات (كل ملف محاضرة)"),
     h("button",{class:"opt","data-t":"m-ren",onclick:function(){m.remove();setTimeout(function(){askText("اسم المادة الجديد",s.name,function(v){s.name=v;save();render()})},50)}},"✏️ تغيير الاسم"),
+    h("button",{class:"opt","data-t":"m-diff",onclick:function(){m.remove();setTimeout(function(){diffMenu(s)},50)}},"⚙️ الصعوبة: "+((DIFFS.filter(function(d){return d[0]===s.diff})[0]||DIFFS[1])[1])+(s.dman?" (يدوي)":" (تلقائي)")),
     h("button",{class:"opt","data-t":"m-del",style:"border-color:var(--bad)",onclick:function(){m.remove();setTimeout(function(){delSubject(s)},50)}},"🗑️ حذف المادة")]);
 }
 function addSubject(){
@@ -485,7 +509,7 @@ async function openFile(fid){var r=await dbGet("files",fid);if(!r){toast("الم
 async function delLecture(s,l){
   if(!confirm("حذف المحاضرة «"+l.title+"» وملفها؟"))return;
   await dbDel("texts",l.id);await dbDel("texts","tr:"+l.id);await dbDel("files",l.fid);
-  s.lectures=s.lectures.filter(function(x){return x.id!==l.id});s.files=s.files.filter(function(x){return x.id!==l.fid});save();go({name:"subject",sid:s.id},true);
+  s.lectures=s.lectures.filter(function(x){return x.id!==l.id});s.files=s.files.filter(function(x){return x.id!==l.fid});try{await autoDiff(s)}catch(e){}save();go({name:"subject",sid:s.id},true);
 }
 async function delSubject(s){
   if(!confirm("حذف مادة «"+s.name+"» نهائيا بكل ملفاتها؟"))return;
@@ -819,7 +843,7 @@ function menu(){
 var TOUR=[
  {v:{name:"home"},sel:"",t:"أهلا بيك في شيتات! 👋 هنعدي على كل زرار في التطبيق. اضغط «التالي»."},
  {v:{name:"home"},sel:"[data-t=add]",t:"زرار «إضافة مادة»: اكتب اسم المادة وبعدين ارفع ملفاتها (PDF أو Word أو PowerPoint أو صور أو نص). كل ملف بيبقى محاضرة."},
-{v:{name:"home"},need:"subject",sel:"[data-t=card-diff]",t:"صعوبة المادة (سهلة/متوسطة/صعبة): اضغط على الاختيار في كارت المادة. بتأثر على توزيع الجدول، والمادة الأصعب بتاخد وقت أكتر.",fallback:"في كارت كل مادة هتلاقي اختيار الصعوبة (سهلة/متوسطة/صعبة). بيأثر على توزيع الجدول."},
+{v:{name:"home"},need:"subject",sel:"[data-t=card-diff]",t:"صعوبة المادة (سهلة/متوسطة/صعبة): التطبيق بيحسبها لوحده من محتوى ملفاتك، وبتأثر على توزيع الجدول. لو شايفها غلط غيرها من ⋮.",fallback:"كل مادة بيتحسب لها مستوى صعوبة تلقائي من محتوى ملفاتها (سهلة/متوسطة/صعبة)."},
 {v:{name:"home"},need:"subject",sel:"[data-t=card-menu]",t:"زرار ⋮ على شمال كارت المادة: رفع ملفات جديدة، تغيير اسم المادة، أو حذفها (بيسألك قبل الحذف).",fallback:"زرار ⋮ على شمال كارت كل مادة فيه: رفع ملفات، تغيير الاسم، حذف المادة."},
  {v:{name:"home"},sel:"[data-t=tab-home]",t:"تاب «المواد»: كل موادك هنا ونسبة إنجاز كل مادة. اضغط على المادة عشان تفتحها."},
 {v:{name:"subject"},need:"subject",sel:"[data-t=s-stats]",t:"إحصائيات المادة دي لوحدها: المحاضرات اللي خلصت، وقت المذاكرة، نتايج الاختبارات."},
@@ -940,14 +964,14 @@ async function boot(){
   if(S.pomo&&S.pomo.run){S.pomo.run.paused=true;S.pomo.run.last=Date.now()}
   setInterval(pomoTick,1000);
   window.addEventListener("online",online);window.addEventListener("offline",online);online();
-  try{await migrate()}catch(e){console.error(e)}
+  try{await migrate();for(var q=0;q<S.subjects.length;q++){var sq=S.subjects[q];if(!sq.dman&&!sq.dscore)await autoDiff(sq)}}catch(e){console.error(e)}
   try{history.replaceState({v:{name:"home"}},"")}catch(e){}
   render();
   if(!S.tourDone)setTimeout(startTour,500);
   if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(function(){});
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(function(){});
 }
-window.Sheetat={summarize:summarize,keywords:keywords,definitions:definitions,makeCards:makeCards,makeMcq:makeMcq,makeBlanks:makeBlanks,dropTitle:dropTitle,isEnglish:isEnglish,migrate:migrate,planExams:planExams,allocate:allocate,get S(){return S},set S(v){S=v},addDays:addDays,today:today,parseFile:parseFile,addFiles:addFiles,go:go,render:render,boot:boot,CDN:CDN};
+window.Sheetat={summarize:summarize,keywords:keywords,definitions:definitions,makeCards:makeCards,makeMcq:makeMcq,makeBlanks:makeBlanks,diffScore:diffScore,autoDiff:autoDiff,dropTitle:dropTitle,isEnglish:isEnglish,migrate:migrate,planExams:planExams,allocate:allocate,get S(){return S},set S(v){S=v},addDays:addDays,today:today,parseFile:parseFile,addFiles:addFiles,go:go,render:render,boot:boot,CDN:CDN};
 boot();
 })();
 </script></body></html>
