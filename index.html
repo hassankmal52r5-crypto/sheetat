@@ -479,17 +479,8 @@ function subjStats(s){
 }
 async function vSubject(m){
   var s=subj(view.sid);if(!s){go({name:"home"},true);return}
-  var p=progressOf(s),q=view.q||"",st=subjStats(s);
+  var p=progressOf(s),q=view.q||"";
   m.appendChild(h("div",{class:"row"},backBtn("المواد",{name:"home"}),h("h2",{class:"grow",style:"margin:0;color:"+s.color},s.name)));
-  var ex=S.exams[s.id],dl=ex?diffDays(ex,today()):null,mx=1;st.week.forEach(function(x){mx=Math.max(mx,x[1])});
-  var bars=h("div",{class:"bars",style:"height:70px"});
-  st.week.forEach(function(x){bars.appendChild(h("div",{},h("i",{style:"height:"+Math.round(x[1]/mx*50)+"px"}),pd(x[0]).toLocaleDateString("ar-u-nu-latn",{weekday:"short"})))});
-  m.appendChild(h("div",{class:"card","data-t":"s-stats",style:"margin-top:10px"},h("h3",{},"إحصائيات المادة"),
-    h("div",{class:"bar",style:"margin:4px 0 10px"},h("i",{style:"width:"+p.pct+"%;background:"+s.color})),
-    h("div",{class:"grid2"},stat(p.done+"/"+p.tot,"محاضرات خلصت"),stat(fmtMin(st.secs),"وقت المذاكرة"),
-      stat(st.avg==null?"—":st.avg+"%","متوسط الاختبارات ("+st.n+")"),stat(dl==null?"—":(dl>=0?dl+" يوم":"فات"),"باقي على الامتحان")),
-    st.n?h("div",{class:"mut",style:"margin-top:8px"},"آخر اختبار: "+Math.round(st.last.sc/st.last.tot*100)+"% · أفضل نتيجة: "+st.best+"% · جلسات بطاقات: "+st.cards):null,
-    h("div",{class:"mut",style:"margin-top:8px"},"وقت المذاكرة آخر ٧ أيام"),bars));
   var si=h("input",{type:"text",placeholder:"🔍 ابحث جوه المادة…",value:q,"data-t":"s-search"});
   var res=h("div",{});
   si.oninput=function(){view.q=si.value;doSearch(s,si.value,res)};
@@ -860,7 +851,6 @@ var TOUR=[
 {v:{name:"home"},need:"subject",sel:"[data-t=card-diff]",t:"صعوبة المادة (سهلة/متوسطة/صعبة): التطبيق بيحسبها لوحده من محتوى ملفاتك، وبتأثر على توزيع الجدول. لو شايفها غلط غيرها من ⋮.",fallback:"كل مادة بيتحسب لها مستوى صعوبة تلقائي من محتوى ملفاتها (سهلة/متوسطة/صعبة)."},
 {v:{name:"home"},need:"subject",sel:"[data-t=card-menu]",t:"زرار ⋮ على شمال كارت المادة: رفع ملفات جديدة، تغيير اسم المادة، أو حذفها (بيسألك قبل الحذف).",fallback:"زرار ⋮ على شمال كارت كل مادة فيه: رفع ملفات، تغيير الاسم، حذف المادة."},
  {v:{name:"home"},sel:"[data-t=tab-home]",t:"تاب «المواد»: كل موادك هنا ونسبة إنجاز كل مادة. اضغط على المادة عشان تفتحها."},
-{v:{name:"subject"},need:"subject",sel:"[data-t=s-stats]",t:"إحصائيات المادة دي لوحدها: المحاضرات اللي خلصت، وقت المذاكرة، نتايج الاختبارات."},
 {v:{name:"subject"},need:"subject",sel:"[data-t=s-search]",t:"البحث: اكتب أي كلمة وهيطلعلك المحاضرات اللي فيها."},
 {v:{name:"subject"},need:"subject",sel:"[data-t=s-secs]",t:"المحاضرات: كل ملف رفعته محاضرة. علّم المربع لما تخلصها، واستخدم ↑ ↓ لترتيبها، واضغط على اسمها لفتحها."},
 {v:{name:"lecture"},need:"lecture",sel:"[data-t=lec-tabs]",t:"جوه كل محاضرة 4 تابات: «Learn» (الشرح، من غير سلايد العنوان)، «Summary»، «Cards»، و«Quiz» (اختيار من متعدد)."},
