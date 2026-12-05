@@ -910,7 +910,7 @@ function allocate(){
     q[ch]--;prev=ch;res[sl.key]={sid:ch}});
   return {slots:slots,res:res};
 }
-function hh(n){n=n%24;return (n<10?"0":"")+n+":00"}
+function hh(n){n=n%24;var ap=n<12?"ص":"م";var h12=n%12;if(h12===0)h12=12;return h12+":00 "+ap}
 function vSchedule(m){
   m.appendChild(h("h2",{},"جدول المذاكرة"));
   var cfg=h("div",{class:"card","data-t":"sch-cfg"},h("h3",{},"الساعات المتاحة لك في اليوم"));
