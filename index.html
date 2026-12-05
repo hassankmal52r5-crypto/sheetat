@@ -776,7 +776,45 @@ async function tabExplain(box,s,l,units,text){
   }
   if(!en)box.appendChild(rd);
 }
+/* ---------- two-level summary ---------- */
+async function tabLevels(box,l,text){
+  var card=h("div",{class:"card","data-t":"sec-levels"});card.appendChild(h("h3",{},"📝 ملخص بمستويين"));
+  var seg=h("div",{style:"display:flex;gap:4px;background:var(--card2,#1f2e3d);border-radius:11px;padding:3px;margin-bottom:10px"});
+  var body=h("div",{dir:"ltr",style:"text-align:left"});card.appendChild(seg);card.appendChild(body);box.appendChild(card);
+  var mode="full",pts=null,ck=l?"lv:"+l.id:null,sig=String(text.length);
+  function paintSeg(){seg.innerHTML="";[["full","فهم كامل"],["quick","مراجعة سريعة"]].forEach(function(t){var on=mode===t[0];seg.appendChild(h("button",{"data-t":"lv-"+t[0],style:"flex:1;border:0;border-radius:9px;padding:8px;font-size:14px;cursor:pointer;"+(on?"background:var(--ac);color:#04251c;font-weight:700":"background:none;color:var(--mut)"),onclick:function(){mode=t[0];paintSeg();paint()}},t[1]))})}
+  function paint(){
+    body.innerHTML="";
+    if(!pts){return}
+    var ol=h("ol",{style:"padding-left:22px;margin:0"});
+    pts.forEach(function(p){
+      if(mode==="full")ol.appendChild(h("li",{style:"margin:10px 0"},h("b",{},p.t),h("div",{style:"margin-top:3px"},p.d)));
+      else ol.appendChild(h("li",{style:"margin:8px 0"},p.q));
+    });
+    body.appendChild(ol);
+    body.appendChild(h("div",{dir:"rtl",class:"row",style:"margin-top:10px"},h("span",{class:"mut grow",style:"font-size:13px"},"ملخص مولّد بالذكاء الاصطناعي من نص المحاضرة، راجعه مع الأصل."),h("button",{class:"btn s sm","data-t":"lv-regen",onclick:function(){gen(true)}},"🔄 من جديد")));
+  }
+  async function gen(force){
+    var key=gKey();
+    if(!key){body.innerHTML="";body.appendChild(h("div",{dir:"rtl",style:"text-align:right"},h("div",{class:"mut",style:"margin-bottom:8px"},"الملخص بيتولّد بالإنجليزي بواسطة جيميناي. حط مفتاحك الأول (بيتخزن على جهازك بس):"),keyForm(function(){render()})));return}
+    body.innerHTML="";body.appendChild(h("div",{dir:"rtl",class:"mut"},"جيميناي بيجهّز الملخص… ⏳"));
+    try{
+      var out=await gGen(key,"Read this lecture text and write a two-level study summary IN ENGLISH. Return a JSON array of exactly 5 objects, one per high-yield point, ordered by importance. Each object has: \"t\" (short title, max 8 words), \"d\" (detailed explanation, 2 to 3 sentences, keep numbers, units and technical terms exactly as in the text), \"q\" (the same point compressed to ONE line, max 16 words, for last-minute review). Use only facts from the text. Return the JSON array only, no markdown.\n\n=== LECTURE TEXT ===\n"+text.slice(0,18000));
+      var m=out.replace(/```json|```/g,"").match(/\[[\s\S]*\]/);if(!m)throw new Error("parse");
+      var a=JSON.parse(m[0]);if(!Array.isArray(a))throw new Error("parse");
+      a=a.filter(function(x){return x&&x.t&&x.d&&x.q}).slice(0,6).map(function(x){return{t:String(x.t),d:String(x.d),q:String(x.q)}});
+      if(a.length<3)throw new Error("parse");
+      pts=a;if(ck)await dbPut("texts",ck,{sig:sig,pts:a});paint();
+    }catch(e){
+      body.innerHTML="";body.appendChild(h("div",{dir:"rtl",class:"warn"},(e&&e.message&&e.message!=="parse")?e.message:"الملخص اللي رجع مش مفهوم. جرب تاني.",h("div",{style:"margin-top:8px"},h("button",{class:"btn sm","data-t":"lv-retry",onclick:function(){gen(true)}},"حاول تاني"))));
+    }
+  }
+  paintSeg();
+  var cached=ck?await dbGet("texts",ck):null;
+  if(cached&&cached.pts&&cached.sig===sig){pts=cached.pts;paint()}else gen(false);
+}
 async function tabSummary(box,s,l,text){
+  await tabLevels(box,l,text);
   var card=h("div",{class:"card"});card.appendChild(h("h3",{},"⭐ نقاط high yield"));
   var body=h("div",{});card.appendChild(body);box.appendChild(card);
   function paint(pts){body.innerHTML="";var ul=h("ul",{style:"padding-right:22px;margin:0"});pts.forEach(function(p){ul.appendChild(h("li",{style:"margin:8px 0"},p))});body.appendChild(ul)}
