@@ -507,69 +507,11 @@ function pickFiles(sid){
   modal([h("h3",{},"📥 إضافة ملفات"),
     h("button",{class:"opt","data-t":"pf-docs",onclick:function(){this.closest(".modal")._rm();setTimeout(function(){pickInput(sid,".pdf,.docx,.pptx,.txt,.md")},50)}},"📄 ملفات من الجهاز (PDF, Word, PowerPoint, نص)"),
     h("button",{class:"opt","data-t":"pf-imgs",onclick:function(){this.closest(".modal")._rm();setTimeout(function(){pickInput(sid,"image/*")},50)}},"🖼️ صور من الكاميرا أو الاستوديو"),
-    h("button",{class:"opt","data-t":"pf-drive",onclick:function(){this.closest(".modal")._rm();setTimeout(function(){driveModal(sid)},50)}},"☁️ من جوجل درايف (رابط مشاركة)")]);
+]);
 }
 function pickInput(sid,accept){
   var inp=h("input",{type:"file",multiple:true,accept:accept});
   inp.onchange=function(){if(inp.files.length)addFiles(sid,Array.prototype.slice.call(inp.files))};inp.click();
-}
-/* ---------- Google Drive import ---------- */
-function drvId(u){
-  var m=String(u).match(/(?:\/file\/d\/|\/d\/|[?&]id=)([\w-]{10,})/);
-  return m?m[1]:null;
-}
-async function drvErr(r){
-  var j=null;try{j=await r.json()}catch(e){}
-  var rs=((j&&j.error&&j.error.errors&&j.error.errors[0]||{}).reason)||"",msg=(j&&j.error&&j.error.message)||"";
-  if(rs==="accessNotConfigured"||/has not been used|is disabled|not been enabled|SERVICE_DISABLED/i.test(msg))return gerr("drvoff","drvoff");
-  if(r.status===404)return gerr("drv404","drv404");
-  if(r.status===403)return gerr("drv403","drv403");
-  return gerr("drv","drive "+r.status);
-}
-function driveModal(sid){
-  var m;
-  function body(){
-    if(!gKey())return [h("div",{class:"mut",style:"margin-bottom:8px"},"الجلب من درايف بيستخدم نفس مفتاح جيميناي بتاعك (بيتخزن على جهازك بس). احفظه الأول:"),keyForm(function(){m._rm();setTimeout(function(){driveModal(sid)},50)})];
-    var inp=h("input",{type:"text","data-t":"drv-url",placeholder:"https://drive.google.com/file/d/…",autocomplete:"off",autocapitalize:"off",spellcheck:"false",dir:"ltr"});
-    var msg=h("div",{class:"mut"},"");
-    var go=h("button",{class:"btn","data-t":"drv-go",onclick:async function(){
-      var id=drvId(inp.value);
-      if(!id){msg.textContent="الرابط ده مش واضح. انسخ رابط الملف كامل من درايف.";return}
-      msg.textContent="";go.disabled=true;
-      try{
-        showProg("جاري الفحص في درايف…");
-        var key=gKey();
-        var r=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(id)+"?fields=name,mimeType,size&key="+encodeURIComponent(key));
-        if(!r.ok)throw await drvErr(r);
-        var meta=await r.json();
-        var name=meta.name||"drive-file",mt=meta.mimeType||"";
-        if(mt==="application/vnd.google-apps.folder"){hideProg();go.disabled=false;msg.textContent="ده لينك فولدر. ابعت لينك ملف واحد (كل ملف بيبقى محاضرة).";return}
-        var url;
-        if(mt.indexOf("application/vnd.google-apps.")===0){url="https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(id)+"/export?mimeType=application%2Fpdf&key="+encodeURIComponent(key);name=name.replace(/\.[^.]+$/,"")+".pdf";mt="application/pdf"}
-        else url="https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(id)+"?alt=media&key="+encodeURIComponent(key);
-        showProg("جاري تحميل "+name+"…");
-        var r2=await fetch(url);
-        if(!r2.ok)throw await drvErr(r2);
-        var blob=await r2.blob();
-        hideProg();
-        var f=new File([blob],name,{type:mt||blob.type||""});
-        m._rm();
-        addFiles(sid,[f]);
-      }catch(e){
-        hideProg();go.disabled=false;
-        if(e&&e.kind==="drvoff"){msg.textContent="";msg.appendChild(h("div",{class:"warn",dir:"auto"},"مفتاحك شغال، بس خدمة «Google Drive API» مش مفعّلة في مشروع جوجل بتاع المفتاح. افتح console.cloud.google.com ← APIs & services ← Enabled APIs ← «+ Enable APIs» ← دور على Google Drive API وفعّلها، وارجع جرب هنا."))}
-        else if(e&&e.kind==="drv404")msg.textContent="الملف مش موجود أو الرابط ناقص.";
-        else if(e&&e.kind==="drv403")msg.textContent="الملف مش متاح. في درايف: ⋮ جنب الملف ← مشاركة ← خلّي الوصول «أي شخص لديه الرابط» ← انسخ الرابط وجرب تاني.";
-        else msg.textContent="فشل الجلب من درايف. اتأكد من النت وجرب تاني.";
-      }
-    }},"⬇️ جلب الملف");
-    return [
-      h("div",{class:"mut",style:"margin-bottom:8px"},"في درايف: دوس ⋮ جنب الملف ← مشاركة ← خلّيها «أي شخص لديه الرابط» ← انسخ الرابط والصقه هنا. ملفات Google Docs/Slides بتتجاب PDF على طول."),
-      inp,
-      h("div",{class:"row",style:"margin-top:10px"},go),
-      msg];
-  }
-  m=modal([h("h3",{},"☁️ إضافة من جوجل درايف")].concat(body()));
 }
 /* ---------- subject ---------- */
 function subjStats(s){
@@ -882,7 +824,7 @@ function runQuiz(box,qs,mcq,sid){
     box.innerHTML="";
     if(i>=qs.length){var pct=Math.round(score/qs.length*100);
       S.stats.quizzes.push({d:today(),sid:sid,sc:score,tot:qs.length,k:mcq?"mcq":"blank"});markAct();save();
-      box.appendChild(h("div",{class:"card empty"},h("div",{style:"font-size:42px"},pct>=70?"🎉":"💪"),h("h3",{},score+" من "+qs.length+" ("+pct+"%)"),h("button",{class:"btn",onclick:function(){go(Object.assign({},view))}},"اختبار جديد")));return}
+      box.appendChild(h("div",{class:"card empty"},h("div",{style:"font-size:42px"},pct>=70?"🎉":"💪"),h("h3",{},score+" من "+qs.length+" ("+pct+"%)"),h("button",{class:"btn",onclick:function(){if(qs.onNew){qs.onNew()}else{go(Object.assign({},view))}}},qs.onNew?"✨ كويز جديد":"اختبار جديد")));return}
     var q=qs[i],answered=false;
     box.appendChild(h("div",{class:"mut",style:"margin-bottom:6px"},"سؤال "+(i+1)+" من "+qs.length));
     var card=h("div",{class:"card"},h("div",{class:"q"},q.q));box.appendChild(card);
@@ -933,42 +875,60 @@ function gqSample(text,max){
   for(var i=0;i<n;i++){var st=Math.floor(i*(text.length-per)/(n-1));out.push(text.slice(st,st+per))}
   return out.join("\n...\n");
 }
+function gqCount(text){return Math.min(25,Math.max(5,Math.round(String(text).length/1200)))}
 async function tabGenQuiz(box,s,l,units,text){
-  var sig=blSig(units),ck="gq:"+l.id;
+  var sig=blSig(units),ck="gq:"+l.id,n=gqCount(text);
+  var job=GQJOBS[l.id]||(GQJOBS[l.id]={running:false,qs:null});
   var rec=await dbGet("texts",ck);
   var cached=rec&&rec.sig===sig&&rec.qs&&rec.qs.length?rec.qs:null;
-  var job=GQJOBS[l.id]||(GQJOBS[l.id]={running:false});
-  function head(){
+  function head(note){
     return h("div",{class:"row",style:"margin-bottom:10px;align-items:center"},
-      h("button",{class:"btn s sm",onclick:async function(){await dbDel("texts",ck);render()}},"ولّد من جديد"),
-      h("div",{class:"mut"},"كويز متولد ✨ · الأسئلة English والتصحيح عربي/إنجليزي"));
+      h("button",{class:"btn s sm","data-t":"gq-regen",onclick:function(){job.qs=null;start()}},"ولّد من جديد"),
+      h("div",{class:"mut"},note||"كويز متولد ✨ · "+n+" سؤال English على قد المحاضرة · التصحيح عربي/إنجليزي"));
   }
-  if(cached){box.appendChild(head());var qz=h("div",{});box.appendChild(qz);runQuiz(qz,cached,true,s.id);return}
-  if(job.running){box.appendChild(h("div",{class:"card empty"},"⏳ جاري توليد الكويز… ممكن ياخد دقيقة. لو خرجت ورجعت هتلاقيه جاهز."));return}
-  var msg=h("div",{class:"mut",style:"margin-top:8px"},"");
-  var btn=h("button",{class:"btn","data-t":"gq-go",onclick:function(){start()}},"✨ ولّد الكويز");
+  function play(qs,note){
+    qs.onNew=function(){job.qs=null;start()};
+    box.innerHTML="";box.appendChild(head(note));
+    var qz=h("div",{});box.appendChild(qz);runQuiz(qz,qs,true,s.id);
+  }
+  function progress(){
+    box.innerHTML="";
+    box.appendChild(h("div",{class:"card empty"},"⏳ جاري توليد كويز جديد… ("+n+" سؤال، ممكن ياخد دقيقة)"));
+  }
   function localQ(){box.innerHTML="";runQuiz(box,makeMcq(text,10),true,s.id)}
-  box.appendChild(h("div",{class:"card empty"},
-    h("h3",{},"كويز متولد ✨"),
-    h("div",{class:"mut",style:"margin-bottom:10px"},"جيميناي بيولّد 10 أسئلة اختيار من متعدد من نص المحاضرة: الأسئلة والاختيارات بالإنجليزي، وتحت كل إجابة التصحيح بالعربي والإنجليزي. بيتحفظ على جهازك ويشتغل أوفلاين بعدها."),
-    btn,msg,
-    h("div",{style:"margin-top:12px"},h("button",{class:"btn s sm",onclick:function(){localQ()}},"كويز محلي سريع (بدون نت)"))));
+  function fail(e){
+    box.innerHTML="";
+    var kids=[h("h3",{},"كويز متولد ✨"),
+      h("div",{class:"mut",style:"margin:6px 0"},(e&&e.message)||"حصل خطأ. جرب تاني."),
+      h("div",{class:"row",style:"margin-top:8px"},h("button",{class:"btn","data-t":"gq-retry",onclick:function(){start()}},"حاول تاني"))];
+    if(e&&e.kind==="key")kids.push(h("div",{style:"margin-top:8px"},h("button",{class:"btn s sm",onclick:function(){keyModal()}},"تغيير المفتاح")));
+    if(cached)kids.push(h("div",{style:"margin-top:10px"},h("button",{class:"btn s sm",onclick:function(){play(cached,"نسخة محفوظة · دوس ولّد من جديد لما النت يظبط")}},"العب النسخة المحفوظة")));
+    else kids.push(h("div",{style:"margin-top:10px"},h("button",{class:"btn s sm",onclick:function(){localQ()}},"كويز محلي سريع (بدون نت)")));
+    box.appendChild(h("div",{class:"card empty"},kids));
+  }
   async function start(){
     var key=gKey();
-    if(!key){btn.disabled=true;msg.textContent="محتاج مفتاح Gemini الأول:";msg.appendChild(keyForm(function(){render()}));return}
-    job.running=true;btn.disabled=true;msg.textContent="⏳ جاري توليد الكويز…";
-    try{
-      var out=await gGen(key,gqPrompt(gqSample(text,14000),10));
-      var qs=gqParse(out);
-      if(qs.length<5){job.running=false;btn.disabled=false;msg.textContent="الأسئلة اللي رجعت مش مفهومة. جرب تاني.";return}
-      await dbPut("texts",ck,{sig:sig,qs:qs});
-      job.running=false;render();
-    }catch(e){
-      job.running=false;btn.disabled=false;
-      msg.textContent=(e&&e.message)||"حصل خطأ. جرب تاني.";
-      if(e&&e.kind==="key")msg.appendChild(h("div",{style:"margin-top:8px"},h("button",{class:"btn s sm",onclick:function(){keyModal()}},"تغيير المفتاح")));
+    if(!key){
+      box.innerHTML="";
+      var kids=[h("h3",{},"كويز متولد ✨"),
+        h("div",{class:"mut",style:"margin-bottom:8px"},"جيميناي بيولّد "+n+" سؤال اختيار من متعدد من نص المحاضرة (على قد طولها): الأسئلة بالإنجليزي والتصحيح ميكس عربي/إنجليزي، وكل مرة تلعب بأسئلة جديدة. محتاج مفتاح Gemini الأول (بيتخزن على جهازك بس):"),
+        keyForm(function(){render()})];
+      if(cached)kids.push(h("div",{style:"margin-top:10px"},h("button",{class:"btn s sm",onclick:function(){play(cached,"نسخة محفوظة")}},"العب النسخة المحفوظة")));
+      else kids.push(h("div",{style:"margin-top:10px"},h("button",{class:"btn s sm",onclick:function(){localQ()}},"كويز محلي سريع (بدون نت)")));
+      box.appendChild(h("div",{class:"card empty"},kids));return;
     }
+    job.running=true;progress();
+    try{
+      var out=await gGen(key,gqPrompt(gqSample(text,14000),n));
+      var qs=gqParse(out);
+      if(qs.length<4)throw gerr("empty","الأسئلة اللي رجعت مش مفهومة. جرب تاني.");
+      await dbPut("texts",ck,{sig:sig,qs:qs});cached=qs;
+      job.running=false;job.qs=qs;play(qs);
+    }catch(e){job.running=false;fail(e)}
   }
+  if(job.running){progress();return}
+  if(job.qs){play(job.qs);return}
+  start();
 }
 
 /* ---------- schedule ---------- */
@@ -1457,7 +1417,7 @@ document.addEventListener("contextmenu",function(e){if(e.target&&e.target.closes
 function online(){var d=$("#dot");if(d)d.classList.toggle("on",navigator.onLine)}
 async function boot(){
   try{db=await idb();S=await dbGet("kv","state")}catch(e){S=null;document.body.insertAdjacentHTML("afterbegin","<div class='warn'>التخزين المحلي مش متاح في المتصفح ده</div>")}
-  S=Object.assign(defState(),S||{});if(!db){db={transaction:function(){throw new Error("no-idb")}}}
+  S=Object.assign(defState(),S||{});if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(function(){});if(!db){db={transaction:function(){throw new Error("no-idb")}}}
   $("#help").onclick=startTour;$("#menu").onclick=menu;$("#pomo").onclick=pomoPanel;$("#pill").onclick=pomoPanel;
   pomoRestore();
   setInterval(function(){pomoTick()},1000);
