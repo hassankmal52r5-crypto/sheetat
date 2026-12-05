@@ -651,7 +651,20 @@ async function vLecture(m){
   else if(tab==="summary")tabSummary(box,text);
   else if(tab==="cards")runCards(box,makeCards(text,24));
   else if(tab==="ask")tabAsk(box,s,l,units,text);
-  else runQuiz(box,makeMcq(text,10),true,s.id,text);
+  else{
+    var sub=h("div",{});
+    if(gKey()){var gqB=h("button",{class:"btn s sm","data-t":"gen-quiz",onclick:async function(){
+      gqB.disabled=true;gqB.textContent="جيميناي بيولّد أسئلة جديدة… ⏳";
+      try{
+        var qs=await genQuizQs(text);
+        sub.innerHTML="";runQuiz(sub,qs,true,s.id,text);
+      }catch(e){toast(e.message||"التوليد فشل، جرب تاني")}
+      gqB.disabled=false;gqB.textContent="🎲 كويز جديد بجيميناي (أسئلة متولدة من المحاضرة)";
+    }},"🎲 كويز جديد بجيميناي (أسئلة متولدة من المحاضرة)");
+    box.appendChild(h("div",{class:"row",style:"margin-bottom:8px"},gqB))}
+    box.appendChild(sub);
+    runQuiz(sub,makeMcq(text,10),true,s.id,text);
+  }
 }
 /* ---------- Gemini blended explanation ---------- */
 var GK="sheetat_gk",GM="sheetat_gm",GAPI="https://generativelanguage.googleapis.com/v1beta/";
@@ -850,6 +863,17 @@ function askPrompt(text,hist,q){
   hist.forEach(function(m){p+="س: "+m.q+"\nج: "+m.a+"\n"});
   p+="=== السؤال دلوقتي ===\n"+q+"\n\nالإجابة بالعامية المصرية:";
   return p;
+}
+async function genQuizQs(text){
+  var t=text.length>20000?text.slice(0,20000):text;
+  var p="من نص المحاضرة اللي تحت، اصنع 10 أسئلة اختيار من متعدد لتختبر فهم الطالب. رد بصيغة JSON فقط بدون أي كلام زيادة وبدون علامات markdown: مصفوفة من 10 عناصر، كل عنصر بالشكل {\"q\":\"نص السؤال\",\"o\":[\"اختيار1\",\"اختيار2\",\"اختيار3\",\"اختيار4\"],\"a\":\"الإجابة الصحيحة منسوخة حرفيا من الاختيارات\"}. الأسئلة بالعربي، والإجابات من نص المحاضرة بس. نوّع مستوى الصعوبة.\n\n=== نص المحاضرة ===\n"+t;
+  var out=await gGen(gKey(),p);
+  var m=out.replace(/```json|```/g,"").match(/\[[\s\S]*\]/);
+  if(!m)throw gerr("parse","جيميناي رجّع صيغة مش مفهومة. جرب تاني.");
+  var qs;try{qs=JSON.parse(m[0])}catch(e){throw gerr("parse","جيميناي رجّع صيغة مش مفهومة. جرب تاني.")}
+  qs=(qs||[]).filter(function(x){return x&&x.q&&Array.isArray(x.o)&&x.o.length>=3&&x.o.indexOf(x.a)>=0});
+  if(qs.length<4)throw gerr("parse","الأسئلة المتولدة قليلة أو ناقصة. جرب تاني.");
+  return qs;
 }
 function tabAsk(box,s,l,units,text){
   var KEY="chat:"+l.id,hist=[],busy=false;
