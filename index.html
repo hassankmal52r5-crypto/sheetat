@@ -813,8 +813,38 @@ async function tabLevels(box,l,text){
   var cached=ck?await dbGet("texts",ck):null;
   if(cached&&cached.pts&&cached.sig===sig){pts=cached.pts;paint()}else gen(false);
 }
+/* ---------- شرح على قده ---------- */
+async function tabSimple(box,l,text){
+  var card=h("div",{class:"card","data-t":"sec-simple"});card.appendChild(h("h3",{},"💡 شرح على قده"));
+  card.appendChild(h("div",{class:"mut",style:"margin-bottom:8px;font-size:13px"},"اكتب أي مفهوم من المحاضرة وهشرحه بأبسط طريقة بتشبيه من الحياة، مع إبقاء المصطلحات العلمية بالإنجليزي."));
+  var inp=h("input",{type:"text","data-t":"sx-in",placeholder:"مثال: يعني إيه OER؟",style:"width:100%;margin-bottom:8px"});
+  var go=h("button",{class:"btn sm","data-t":"sx-go"},"اشرحلي");
+  var out=h("div",{style:"margin-top:10px"});
+  card.appendChild(inp);card.appendChild(go);card.appendChild(out);box.appendChild(card);
+  var ck=l?"sx:"+l.id:null,store=ck?(await dbGet("texts",ck))||{m:{}}:{m:{}};
+  function norm(q){return q.trim().toLowerCase().replace(/\s+/g," ")}
+  function show(a){out.innerHTML="";var d=h("div",{style:"white-space:pre-wrap;line-height:1.8"});d.textContent=a.e;out.appendChild(d);
+    if(a.k)out.appendChild(h("div",{style:"margin-top:10px;padding:10px;border-radius:10px;background:var(--card2,#1f2e3d);border:1px solid var(--br,#2a3b4d)"},h("b",{style:"color:var(--warn,#fbbf24)"},"النقطة المهمة للامتحان: "),a.k));
+    out.appendChild(h("div",{class:"mut",style:"margin-top:8px;font-size:13px"},"شرح مولّد بالذكاء الاصطناعي، راجعه مع الأصل."))}
+  async function run(){
+    var q=inp.value.trim();if(!q)return;
+    var c=store.m[norm(q)];if(c){show(c);return}
+    var key=gKey();
+    if(!key){out.innerHTML="";out.appendChild(h("div",{class:"mut",style:"margin-bottom:8px"},"محتاج مفتاح جيميناي الأول (بيتخزن على جهازك بس):"));out.appendChild(keyForm(function(){render()}));return}
+    out.innerHTML="";out.appendChild(h("div",{class:"mut"},"بفكر في تشبيه حلو… ⏳"));go.disabled=true;
+    try{
+      var o=await gGen(key,"You are a friendly tutor for a Sudanese radiography student. Explain the concept below in very simple Arabic (simple Egyptian/Sudanese-friendly colloquial), using ONE everyday analogy. Keep every technical term in English exactly as written (do not translate it). Base the facts on the lecture text; if the concept is not in the text, explain it correctly in general and say so briefly. Return JSON only: {\"e\":\"the explanation, 4 to 7 short sentences\",\"k\":\"one sentence: the exam-relevant takeaway, in Arabic with English terms\"}. No markdown.\n\nCONCEPT: "+q.slice(0,200)+"\n\n=== LECTURE TEXT ===\n"+text.slice(0,14000));
+      var m=o.replace(/```json|```/g,"").match(/\{[\s\S]*\}/);if(!m)throw new Error("parse");
+      var a=JSON.parse(m[0]);if(!a.e)throw new Error("parse");
+      a={e:String(a.e),k:a.k?String(a.k):""};store.m[norm(q)]=a;if(ck)await dbPut("texts",ck,store);show(a);
+    }catch(e){out.innerHTML="";out.appendChild(h("div",{class:"warn"},(e&&e.message&&e.message!=="parse")?e.message:"الشرح اللي رجع مش مفهوم. جرب تاني."))}
+    go.disabled=false;
+  }
+  go.onclick=run;inp.onkeydown=function(e){if(e.key==="Enter")run()};
+}
 async function tabSummary(box,s,l,text){
   await tabLevels(box,l,text);
+  await tabSimple(box,l,text);
   var card=h("div",{class:"card"});card.appendChild(h("h3",{},"⭐ نقاط high yield"));
   var body=h("div",{});card.appendChild(body);box.appendChild(card);
   function paint(pts){body.innerHTML="";var ul=h("ul",{style:"padding-right:22px;margin:0"});pts.forEach(function(p){ul.appendChild(h("li",{style:"margin:8px 0"},p))});body.appendChild(ul)}
