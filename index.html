@@ -615,11 +615,12 @@ async function gModel(key,force){
   (j.models||[]).forEach(function(x){
     var n=(x.name||"").replace("models/","");
     if((x.supportedGenerationMethods||[]).indexOf("generateContent")<0)return;
+    if(n==="gemini-4-hydrogen"){best=n;bv=1e9}
     var mm=n.match(/^gemini-(\d+(?:\.\d+)?)-flash$/);
-    if(mm){var v=parseFloat(mm[1]);if(v>bv){bv=v;best=n}}
+    if(mm&&bv<1e9){var v=parseFloat(mm[1]);if(v>bv){bv=v;best=n}}
     else if(/flash/.test(n)&&!/preview|exp|image|tts|live|audio|thinking|8b|lite/.test(n))alt.push(n);
   });
-  best=best||alt.sort().pop()||"gemini-2.5-flash";
+  best=best||alt.sort().pop()||"gemini-4-hydrogen";
   try{localStorage.setItem(GM,best)}catch(e){}
   return best;
 }
