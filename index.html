@@ -650,7 +650,7 @@ async function vLecture(m){
   else if(wc(text)<40)box.appendChild(h("div",{class:"card empty"},"النص قليل جدا لعمل الأداة دي. ارفع ملف فيه نص أكتر."));
   else if(tab==="summary")await tabSummary(box,s,l,text);
   else if(tab==="cards")runCards(box,makeCards(text,24));
-  else runQuiz(box,makeMcq(text,10),true,s.id);
+  else await tabGenQuiz(box,s,l,units,text);
 }
 /* ---------- Gemini blended explanation ---------- */
 var GK="sheetat_gk",GM="sheetat_gm",GAPI="https://generativelanguage.googleapis.com/v1beta/";
@@ -782,7 +782,7 @@ function keyForm(onDone){
   return h("div",{},inp,h("div",{class:"row",style:"margin-top:8px"},go1),msg);
 }
 function keyModal(){
-  var m;function body(){return gKey()?[h("div",{class:"info"},"✅ فيه مفتاح محفوظ على جهازك."),h("button",{class:"btn d","data-t":"bl-clear",onclick:function(){setGKey("");m.remove();toast("المفتاح اتمسح");render()}},"مسح المفتاح"),h("div",{class:"mut",style:"margin:10px 0 4px"},"أو غيّره بمفتاح جديد:"),keyForm(function(){m.remove();render()})]:[h("div",{class:"mut",style:"margin-bottom:8px"},"المفتاح ده بيشغّل الشرح بالعامية المصرية. بيتخزن على جهازك بس."),keySteps(),keyForm(function(){m.remove();render()})]}
+  var m;function body(){return gKey()?[h("div",{class:"info"},"✅ فيه مفتاح محفوظ على جهازك."),h("button",{class:"btn d","data-t":"bl-clear",onclick:function(){setGKey("");m.remove();toast("المفتاح اتمسح");render()}},"مسح المفتاح"),h("div",{class:"mut",style:"margin:10px 0 4px"},"أو غيّره بمفتاح جديد:"),keyForm(function(){m.remove();render()})]:[h("div",{class:"mut",style:"margin-bottom:8px"},"المفتاح ده بيشغّل الشرح والكويز المتولد. بيتخزن على جهازك بس."),keySteps(),keyForm(function(){m.remove();render()})]}
   m=modal([h("h3",{},"🔑 مفتاح Gemini (الشرح المصري)")].concat(body()));
 }
 function keySteps(){
@@ -887,7 +887,7 @@ function runQuiz(box,qs,mcq,sid){
     box.appendChild(h("div",{class:"mut",style:"margin-bottom:6px"},"سؤال "+(i+1)+" من "+qs.length));
     var card=h("div",{class:"card"},h("div",{class:"q"},q.q));box.appendChild(card);
     var fb=h("div",{style:"margin-top:10px"});
-    function done(ok){if(answered)return;answered=true;if(ok)score++;fb.appendChild(h("div",{class:ok?"info":"warn"},ok?"صح 👏":"الإجابة الصح: "+q.a));fb.appendChild(h("button",{class:"btn",onclick:function(){i++;draw()}},i+1>=qs.length?"النتيجة":"التالي"))}
+    function done(ok){if(answered)return;answered=true;if(ok)score++;fb.appendChild(h("div",{class:ok?"info":"warn"},ok?"صح 👏":"الإجابة الصح: "+q.a));if(q.x){var xd=h("div",{class:"info",style:"margin-top:6px",dir:"auto"});mdLine(xd,q.x);fb.appendChild(xd)}fb.appendChild(h("button",{class:"btn",onclick:function(){i++;draw()}},i+1>=qs.length?"النتيجة":"التالي"))}
     if(mcq){q.o.forEach(function(o){var b=h("button",{class:"opt",onclick:function(){if(answered)return;var ok=normAr(o)===normAr(q.a);b.className="opt "+(ok?"good":"bad");
       Array.prototype.forEach.call(card.querySelectorAll(".opt"),function(x){if(normAr(x.textContent)===normAr(q.a))x.className="opt good"});done(ok)}},o);card.appendChild(b)})}
     else{var inp=h("input",{type:"text",placeholder:"اكتب الكلمة الناقصة",style:"margin-top:10px"});card.appendChild(inp);
@@ -896,6 +896,79 @@ function runQuiz(box,qs,mcq,sid){
     box.appendChild(fb);
   }
   draw();
+}
+
+/* ---------- Gemini generated quiz ---------- */
+var GQJOBS={};
+function gqPrompt(text,n){
+  return "You are a radiography professor writing an exam. From the lecture text below, write "+n+" multiple-choice questions.\n"+
+  "Rules:\n"+
+  "- Questions and answer options in ENGLISH only.\n"+
+  "- Each question has exactly 4 options and one correct answer.\n"+
+  "- Cover different parts of the lecture, test understanding not only definitions, keep scientific terms and numbers exact.\n"+
+  "- For each question add an explanation (field x): 1-3 short sentences on why the answer is correct, written in a MIX of Egyptian Arabic and English (شرح بسيط بالعامية المصرية، مع سيب المصطلحات العلمية بالإنجليزي).\n"+
+  "- Base questions ONLY on the lecture text. No outside knowledge.\n"+
+  "- Output STRICT JSON only, no markdown, no commentary: an array of objects with keys q (question), o (array of 4 option strings), a (the correct option, exactly one of o), x (the mixed Arabic+English explanation).\n"+
+  "\nLecture text:\n"+text;
+}
+function gqParse(t){
+  var s=String(t).replace(/```json|```/g,"").trim();
+  var a=s.indexOf("["),b=s.lastIndexOf("]");
+  if(a<0||b<=a)return [];
+  var arr;try{arr=JSON.parse(s.slice(a,b+1))}catch(e){return []}
+  var out=[];
+  (arr||[]).forEach(function(q){
+    if(!q||typeof q.q!=="string"||!Array.isArray(q.o))return;
+    var o=q.o.filter(function(x){return typeof x==="string"&&x.trim()}).map(function(x){return x.trim()});
+    if(o.length<3)return;
+    var an=typeof q.a==="string"?q.a.trim():"";
+    if(o.indexOf(an)<0){var hit=o.filter(function(x){return x.toLowerCase()===an.toLowerCase()})[0];if(!hit)return;an=hit}
+    out.push({q:q.q.trim(),o:o,a:an,x:typeof q.x==="string"?q.x.trim():""});
+  });
+  return out;
+}
+function gqSample(text,max){
+  if(text.length<=max)return text;
+  var n=4,per=Math.floor(max/n),out=[];
+  for(var i=0;i<n;i++){var st=Math.floor(i*(text.length-per)/(n-1));out.push(text.slice(st,st+per))}
+  return out.join("\n...\n");
+}
+async function tabGenQuiz(box,s,l,units,text){
+  var sig=blSig(units),ck="gq:"+l.id;
+  var rec=await dbGet("texts",ck);
+  var cached=rec&&rec.sig===sig&&rec.qs&&rec.qs.length?rec.qs:null;
+  var job=GQJOBS[l.id]||(GQJOBS[l.id]={running:false});
+  function head(){
+    return h("div",{class:"row",style:"margin-bottom:10px;align-items:center"},
+      h("button",{class:"btn s sm",onclick:async function(){await dbDel("texts",ck);render()}},"ولّد من جديد"),
+      h("div",{class:"mut"},"كويز متولد ✨ · الأسئلة English والتصحيح عربي/إنجليزي"));
+  }
+  if(cached){box.appendChild(head());runQuiz(box,cached,true,s.id);return}
+  if(job.running){box.appendChild(h("div",{class:"card empty"},"⏳ جاري توليد الكويز… ممكن ياخد دقيقة. لو خرجت ورجعت هتلاقيه جاهز."));return}
+  var msg=h("div",{class:"mut",style:"margin-top:8px"},"");
+  var btn=h("button",{class:"btn","data-t":"gq-go",onclick:function(){start()}},"✨ ولّد الكويز");
+  function localQ(){box.innerHTML="";runQuiz(box,makeMcq(text,10),true,s.id)}
+  box.appendChild(h("div",{class:"card empty"},
+    h("h3",{},"كويز متولد ✨"),
+    h("div",{class:"mut",style:"margin-bottom:10px"},"جيميناي بيولّد 10 أسئلة اختيار من متعدد من نص المحاضرة: الأسئلة والاختيارات بالإنجليزي، وتحت كل إجابة التصحيح بالعربي والإنجليزي. بيتحفظ على جهازك ويشتغل أوفلاين بعدها."),
+    btn,msg,
+    h("div",{style:"margin-top:12px"},h("button",{class:"btn s sm",onclick:function(){localQ()}},"كويز محلي سريع (بدون نت)"))));
+  async function start(){
+    var key=gKey();
+    if(!key){btn.disabled=true;msg.textContent="محتاج مفتاح Gemini الأول:";msg.appendChild(keyForm(function(){render()}));return}
+    job.running=true;btn.disabled=true;msg.textContent="⏳ جاري توليد الكويز…";
+    try{
+      var out=await gGen(key,gqPrompt(gqSample(text,14000),10));
+      var qs=gqParse(out);
+      if(qs.length<5){job.running=false;btn.disabled=false;msg.textContent="الأسئلة اللي رجعت مش مفهومة. جرب تاني.";return}
+      await dbPut("texts",ck,{sig:sig,qs:qs});
+      job.running=false;render();
+    }catch(e){
+      job.running=false;btn.disabled=false;
+      msg.textContent=(e&&e.message)||"حصل خطأ. جرب تاني.";
+      if(e&&e.kind==="key")msg.appendChild(h("div",{style:"margin-top:8px"},h("button",{class:"btn s sm",onclick:function(){keyModal()}},"تغيير المفتاح")));
+    }
+  }
 }
 
 /* ---------- schedule ---------- */
