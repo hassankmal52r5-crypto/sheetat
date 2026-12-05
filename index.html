@@ -92,6 +92,7 @@ mark{background:#facc1540;color:inherit;border-radius:4px;padding:0 2px;box-shad
 .tg{flex:none;border:2px solid var(--ac);background:transparent;color:var(--ac);border-radius:999px;min-width:54px;padding:6px 12px;font:inherit;font-weight:800;font-size:13px}.tg.ar{background:var(--ac);color:#fff}
 .ul{font-size:12px;opacity:.6;margin-bottom:2px}.uh{border:0;border-top:1px dashed var(--br);margin:10px 0}
 .dchip.d1{background:#34d399;border-color:#34d399;color:#06281d}.dchip.d2{background:#fbbf24;border-color:#fbbf24;color:#2b2000}.dchip.d3{background:#f87171;border-color:#f87171;color:#2e0707}
+.bl .th{color:var(--ac)}.bb{font-size:16px;line-height:1.95}.bp{margin:6px 0}.bli{margin:5px 0;padding-right:4px}details.orig>summary{cursor:pointer;padding:10px 12px;background:var(--card);border:1px solid var(--br);border-radius:12px;margin:8px 0}details.orig[open]>summary{margin-bottom:8px}.steps li{margin:4px 0}
 </style></head><body>
 <header><h1>📖 شيتات</h1><div class="dot" id="dot"><i></i>متصل</div><button class="ib" id="pomo" data-t="pomo" aria-label="بومودورو">🍅</button><button class="ib" id="help" data-t="help" aria-label="مساعدة">؟</button><button class="ib" id="menu" data-t="menu" aria-label="القائمة">☰</button></header>
 <main id="view"></main>
@@ -541,12 +542,12 @@ async function vSubject(m){
 async function openFile(fid){var r=await dbGet("files",fid);if(!r){toast("الملف مش موجود");return}var u=URL.createObjectURL(r.blob);window.open(u,"_blank")}
 async function delLecture(s,l){
   if(!confirm("حذف المحاضرة «"+l.title+"» وملفها؟"))return;
-  await dbDel("texts",l.id);await dbDel("texts","tr:"+l.id);await dbDel("files",l.fid);
+  await dbDel("texts",l.id);await dbDel("texts","tr:"+l.id);await dbDel("texts","bl:"+l.id);await dbDel("files",l.fid);
   s.lectures=s.lectures.filter(function(x){return x.id!==l.id});s.files=s.files.filter(function(x){return x.id!==l.fid});try{await autoDiff(s)}catch(e){}save();go({name:"subject",sid:s.id},true);
 }
 async function delSubject(s){
   if(!confirm("حذف مادة «"+s.name+"» نهائيا بكل ملفاتها؟"))return;
-  for(var i=0;i<s.lectures.length;i++){await dbDel("texts",s.lectures[i].id);await dbDel("texts","tr:"+s.lectures[i].id)}
+  for(var i=0;i<s.lectures.length;i++){await dbDel("texts",s.lectures[i].id);await dbDel("texts","tr:"+s.lectures[i].id);await dbDel("texts","bl:"+s.lectures[i].id)}
   for(var j=0;j<s.files.length;j++)await dbDel("files",s.files[j].id);
   S.subjects=S.subjects.filter(function(x){return x.id!==s.id});delete S.exams[s.id];
   Object.keys(S.locks).forEach(function(k){if(S.locks[k]===s.id)delete S.locks[k]});
@@ -568,34 +569,6 @@ function hlUnits(units,hl){
   return out;
 }
 function unitLabel(l,i){var n=(l._idx?l._idx[i]:i)+1+(l.off||0);return l.kind==="slide"?"شريحة "+n:l.kind==="page"?"صفحة "+n:""}
-async function translateText(txt){
-  var chunks=[],cur="";
-  txt.split(/(?<=[.!?\n])/).forEach(function(p){if(cur.length+p.length>900&&cur){chunks.push(cur);cur=""}cur+=p});if(cur)chunks.push(cur);
-  var out="";
-  for(var i=0;i<chunks.length;i++){
-    var res=null;
-    for(var a=0;a<2&&!res;a++){
-      try{var r=await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ar&dt=t&q="+encodeURIComponent(chunks[i]));if(!r.ok)throw 0;var j=await r.json();res=j[0].map(function(x){return x[0]||""}).join("")}catch(e){await sleep(500)}
-    }
-    if(res==null)throw new Error("الترجمة محتاجة نت (مرة واحدة لكل محاضرة، وبعدها بتتحفظ للأوفلاين)");
-    out+=res;
-  }
-  return out;
-}
-async function getTranslation(l,units,onProg,only){
-  var key="tr:"+l.id,c=(await dbGet("texts",key))||{ar:[]},sig=units.length+":"+(units[0]||"").slice(0,40),ar=(c.sig===sig||(c.sig===undefined&&false))?(c.ar||[]):[];
-  if(only!=null){
-    if(typeof ar[only]!=="string"){ar[only]=units[only].trim()?await translateText(units[only]):"";await dbPut("texts",key,{ar:ar,sig:sig})}
-    return ar[only];
-  }
-  for(var i=0;i<units.length;i++){
-    if(typeof ar[i]==="string")continue;
-    onProg(i+1,units.length);
-    ar[i]=units[i].trim()?await translateText(units[i]):"";
-    await dbPut("texts",key,{ar:ar,sig:sig});
-  }
-  return ar;
-}
 async function vLecture(m){
   var s=subj(view.sid),l=s&&s.lectures.filter(function(a){return a.id===view.id})[0];
   if(!l){go({name:"subject",sid:view.sid},true);return}
@@ -615,38 +588,195 @@ async function vLecture(m){
   else if(tab==="cards")runCards(box,makeCards(text,24));
   else runQuiz(box,makeMcq(text,10),true,s.id);
 }
+/* ---------- Gemini blended explanation ---------- */
+var GK="sheetat_gk",GM="sheetat_gm",GAPI="https://generativelanguage.googleapis.com/v1beta/";
+function gKey(){try{return localStorage.getItem(GK)||""}catch(e){return ""}}
+function setGKey(v){try{if(v)localStorage.setItem(GK,v);else localStorage.removeItem(GK);localStorage.removeItem(GM)}catch(e){}}
+function gerr(kind,msg){var e=new Error(msg);e.kind=kind;return e}
+async function gErrOf(r){
+  var j=null;try{j=await r.json()}catch(e){}
+  var m=(j&&j.error&&j.error.message)||"",st=(j&&j.error&&j.error.status)||"";
+  if(r.status===429||st==="RESOURCE_EXHAUSTED")return gerr("rate","وصلت للحد المجاني من جيميناي دلوقتي. استنى دقيقة أو أكتر وادوس «حاول تاني» وهيكمل من حيث وقف.");
+  if(r.status===400&&/api key|API_KEY/i.test(m+st)||r.status===401||r.status===403)return gerr("key","المفتاح مش مقبول (غلط أو متوقف). غيّره من القائمة ☰ ← «مفتاح Gemini».");
+  return gerr("api","جيميناي رجّع خطأ ("+r.status+"). جرب تاني بعد شوية.");
+}
+async function gModel(key,force){
+  var m="";try{m=localStorage.getItem(GM)||""}catch(e){}
+  if(m&&!force)return m;
+  var r;try{r=await fetch(GAPI+"models?pageSize=200&key="+encodeURIComponent(key))}catch(e){throw gerr("net","محتاج نت عشان تجهّز الشرح (مرة واحدة لكل محاضرة، وبعدها بيتحفظ للأوفلاين).")}
+  if(!r.ok)throw await gErrOf(r);
+  var j=await r.json(),best=null,bv=-1,alt=[];
+  (j.models||[]).forEach(function(x){
+    var n=(x.name||"").replace("models/","");
+    if((x.supportedGenerationMethods||[]).indexOf("generateContent")<0)return;
+    var mm=n.match(/^gemini-(\d+(?:\.\d+)?)-flash$/);
+    if(mm){var v=parseFloat(mm[1]);if(v>bv){bv=v;best=n}}
+    else if(/flash/.test(n)&&!/preview|exp|image|tts|live|audio|thinking|8b|lite/.test(n))alt.push(n);
+  });
+  best=best||alt.sort().pop()||"gemini-2.5-flash";
+  try{localStorage.setItem(GM,best)}catch(e){}
+  return best;
+}
+async function gGen(key,prompt){
+  var model=await gModel(key);
+  for(var a=0;a<3;a++){
+    var r;
+    try{r=await fetch(GAPI+"models/"+model+":generateContent?key="+encodeURIComponent(key),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0.4}})})}
+    catch(e){throw gerr("net","محتاج نت عشان تجهّز الشرح (مرة واحدة لكل محاضرة، وبعدها بيتحفظ للأوفلاين).")}
+    if(r.status===404&&a===0){model=await gModel(key,true);continue}
+    if((r.status===429||r.status===503)&&a<2){await sleep(9000*(a+1));continue}
+    if(!r.ok)throw await gErrOf(r);
+    var j=await r.json(),c=j.candidates&&j.candidates[0],t=c&&c.content&&c.content.parts?c.content.parts.map(function(p){return p.text||""}).join(""):"";
+    if(!t.trim())throw gerr("empty","جيميناي ما رجّعش نص للجزء ده (ممكن المحتوى اتحجب). جرب تاني.");
+    return t;
+  }
+  throw gerr("api","جيميناي مشغول دلوقتي. جرب تاني بعد شوية.");
+}
+function blChunks(units,l){
+  var blocks=[];
+  units.forEach(function(u,i){
+    var lb=unitLabel(l,i),t=String(u),parts=[];
+    if(t.length<=5500)parts=[t];
+    else{var cur="",lns=[];t.split("\n").forEach(function(ln){if(ln.length>1500)ln.split(/(?<=[.!?؟])\s+/).forEach(function(x){lns.push(x)});else lns.push(ln)});lns.forEach(function(ln){if(cur.length+ln.length>5000&&cur){parts.push(cur);cur=""}cur+=ln+"\n"});if(cur.trim())parts.push(cur)}
+    parts.forEach(function(p,k){blocks.push((lb&&k===0?"["+lb+"]\n":"")+p)});
+  });
+  var chunks=[],cur="";
+  blocks.forEach(function(b){if(cur.length+b.length>6000&&cur){chunks.push(cur);cur=""}cur+=b+"\n\n"});
+  if(cur.trim())chunks.push(cur);
+  return chunks;
+}
+function blPrompt(text,k,n,prev){
+  return "أنت طالب متفوق بيشرح لزمايله. اشرح الجزء التالي من محاضرة جامعية بالعامية المصرية بنسبة تقريبية 60% عربي مصري و40% إنجليزي.\n"+
+  "القواعد:\n"+
+  "- سيب المصطلحات العلمية والطبية والتقنية والأسماء والاختصارات بالإنجليزي زي ما هي، وأي جملة قصيرة مهمة اكتبها بالإنجليزي كمان عشان النسبة تقارب 40% إنجليزي.\n"+
+  "- ده شرح بأسلوب طالب شاطر، مش ترجمة جملة بجملة. اربط الأفكار ووضّح ليه وإزاي، لكن التزم بمحتوى المحاضرة بس: ممنوع تضيف معلومات من برة المحاضرة أو تألف.\n"+
+  "- قسّم الشرح لموضوعات. كل موضوع يبدأ بسطر عنوان بالشكل: ### العنوان (العنوان بالإنجليزي أو مختلط)، وبعده الشرح في فقرات قصيرة أو نقاط تبدأ بـ - .\n"+
+  "- ما تكتبش مقدمة ولا خاتمة ولا كلام عن نفسك ولا تحيات. تجاهل بيانات الغلاف وأرقام الصفحات وأسماء المحاضرين.\n"+
+  "- حافظ على الأرقام والقيم والمعادلات زي ما هي.\n"+
+  (k>0?"- ده الجزء "+(k+1)+" من "+n+" في نفس المحاضرة، كمّل من غير ما تكرر مقدمة. المواضيع اللي اتشرحت قبل كده: "+prev.slice(-12).join("، ")+"\n":"")+
+  "\nنص المحاضرة (الجزء "+(k+1)+" من "+n+"):\n"+text;
+}
+function blParse(t){
+  var cards=[],parts=String(t).replace(/\r/g,"").split(/^\s*#{2,4}\s*/m);
+  parts.forEach(function(p,i){
+    p=p.trim();if(!p)return;
+    if(i===0&&!/^#/.test(String(t).trim())){if(p.length>20)cards.push({t:"",b:p});return}
+    var k=p.indexOf("\n"),ti=(k<0?p:p.slice(0,k)).replace(/\*\*/g,"").trim(),b=k<0?"":p.slice(k+1).trim();
+    if(ti||b)cards.push({t:ti,b:b});
+  });
+  return cards;
+}
+function mdLine(el,txt){
+  txt.split(/\*\*/).forEach(function(seg,i){if(!seg)return;el.appendChild(i%2?h("b",{},seg):document.createTextNode(seg))});
+}
+function blBody(b){
+  var d=h("div",{class:"bb"});
+  String(b).split("\n").forEach(function(ln){
+    ln=ln.trim();if(!ln)return;
+    var m=ln.match(/^[-*•]\s+(.*)$/),row=h("div",{class:m?"bli":"bp",dir:"auto"});
+    if(m)row.appendChild(document.createTextNode("• "));
+    mdLine(row,m?m[1]:ln);d.appendChild(row);
+  });
+  return d;
+}
+function blCard(c){var d=h("div",{class:"card tc bl"});if(c.t)d.appendChild(h("h3",{class:"th",dir:"auto"},c.t));d.appendChild(blBody(c.b));return d}
+var BLJOBS={};
+function blSig(units){return units.length+":"+units.reduce(function(a,u){return a+String(u).length},0)}
+async function blRun(l,units,job){
+  var key=gKey(),chunks=blChunks(units,l),sig=blSig(units);
+  var rec=await dbGet("texts","bl:"+l.id);
+  if(!rec||rec.sig!==sig||rec.n!==chunks.length)rec={sig:sig,n:chunks.length,chunks:[]};
+  job.rec=rec;
+  try{
+    var prev=[];rec.chunks.forEach(function(c){(c||[]).forEach(function(x){if(x.t)prev.push(x.t)})});
+    for(var k=0;k<chunks.length;k++){
+      if(rec.chunks[k]){continue}
+      job.msg="جاري تجهيز الشرح… جزء "+(k+1)+" من "+chunks.length;job.ui&&job.ui.update();
+      var out=await gGen(key,blPrompt(chunks[k],k,chunks.length,prev));
+      var cards=blParse(out);if(!cards.length)cards=[{t:"",b:out.trim()}];
+      cards.forEach(function(x){if(x.t)prev.push(x.t)});
+      rec.chunks[k]=cards;
+      await dbPut("texts","bl:"+l.id,rec);
+      job.ui&&job.ui.update();
+      if(k<chunks.length-1)await sleep(3500);
+    }
+    job.done=true;job.err=null;
+  }catch(e){job.err=e}
+  job.msg="";job.running=false;job.ui&&job.ui.update();
+}
+function blComplete(rec,units,l){return rec&&rec.sig===blSig(units)&&rec.n===blChunks(units,l).length&&rec.chunks.length===rec.n&&rec.chunks.every(Boolean)}
+function keyForm(onDone){
+  var inp=h("input",{type:"text","data-t":"bl-key",placeholder:"الصق المفتاح هنا (بيبدأ بـ AIza)",autocomplete:"off",autocapitalize:"off",spellcheck:"false",dir:"ltr"});
+  var msg=h("div",{class:"mut"},"");
+  var go1=h("button",{class:"btn","data-t":"bl-save",onclick:async function(){
+    var v=inp.value.trim();if(!v){msg.textContent="الصق المفتاح الأول";return}
+    msg.textContent="بتأكد من المفتاح…";go1.disabled=true;
+    var old=gKey();setGKey(v);
+    try{await gModel(v,true);msg.textContent="";toast("المفتاح اتحفظ على جهازك");onDone()}
+    catch(e){setGKey(old);go1.disabled=false;msg.textContent=e.kind==="net"?"محتاج نت عشان أتأكد من المفتاح":"المفتاح مش مقبول، اتأكد إنك نسخته كامل"}
+  }},"حفظ المفتاح");
+  return h("div",{},inp,h("div",{class:"row",style:"margin-top:8px"},go1),msg);
+}
+function keyModal(){
+  var m;function body(){return gKey()?[h("div",{class:"info"},"✅ فيه مفتاح محفوظ على جهازك."),h("button",{class:"btn d","data-t":"bl-clear",onclick:function(){setGKey("");m.remove();toast("المفتاح اتمسح");render()}},"مسح المفتاح"),h("div",{class:"mut",style:"margin:10px 0 4px"},"أو غيّره بمفتاح جديد:"),keyForm(function(){m.remove();render()})]:[h("div",{class:"mut",style:"margin-bottom:8px"},"المفتاح ده بيشغّل الشرح بالعامية المصرية. بيتخزن على جهازك بس."),keySteps(),keyForm(function(){m.remove();render()})]}
+  m=modal([h("h3",{},"🔑 مفتاح Gemini (الشرح المصري)")].concat(body()));
+}
+function keySteps(){
+  return h("ol",{class:"steps",style:"padding-right:22px;margin:8px 0"},
+    h("li",{},"افتح ",h("a",{href:"https://aistudio.google.com/apikey",target:"_blank",rel:"noopener",style:"color:var(--ac2)"},"Google AI Studio"),"."),
+    h("li",{},"سجّل دخول بحساب جوجل بتاعك."),
+    h("li",{},"دوس «Create API key» (إنشاء مفتاح API) وانسخ المفتاح."),
+    h("li",{},"الصقه هنا واضغط «حفظ المفتاح»."));
+}
 async function tabExplain(box,s,l,units,text){
   var en=isEnglish(text);
-  if(!l.cl)l.cl={};
   if(l.img){var f=await dbGet("files",l.fid);if(f){var im=h("img",{src:URL.createObjectURL(f.blob),style:"max-width:100%;border-radius:12px;margin-bottom:10px"});box.appendChild(im)}}
   var rd=h("div",{class:"tcards","data-t":"sec-text"});
   function split(u){var t=u.replace(/^\s+/,""),k=t.indexOf("\n");if(k<0)return{h:"",b:t};var hd=t.slice(0,k).trim();if(hd.length>90||hd.length<2)return{h:"",b:t};return{h:hd,b:t.slice(k+1).trim()}}
   var sp=units.map(split),bh=hlUnits(sp.map(function(x){return x.b}),l.hl);
   function titleOf(i){return sp[i].h||unitLabel(l,i)||("Part "+(i+1))}
-  function fill(card,i){
-    var ar=en&&l.cl[i]==="ar",tg=card.querySelector(".tg"),hd=card.querySelector(".th"),bd=card.querySelector(".tb"),tx=card.querySelector(".tx"),tn=card.querySelector(".tn");
-    if(tg){tg.textContent=ar?"AR":"EN";tg.className="tg"+(ar?" ar":"")}
-    tn.textContent="";hd.textContent=titleOf(i);hd.dir="auto";bd.dir="auto";bd.innerHTML=bh[i];
-    if(!ar){tx.style.display="none";tx.innerHTML="";return}
-    tx.style.display="";
-    var tr=l._tr&&l._tr[i];
-    if(typeof tr==="string"){showTr(tr);return}
-    tx.textContent="…";
-    getTranslation(l,units,function(){},i).then(function(t){l._tr=l._tr||{};l._tr[i]=t;if(l.cl[i]==="ar")showTr(t)}).catch(function(e){l.cl[i]="";save();fill(card,i);tn.textContent=e.message});
-    function showTr(t){var q=split(t);tx.innerHTML="";if(q.h)tx.appendChild(h("div",{class:"txh",dir:"rtl"},q.h));tx.appendChild(h("div",{class:"txb",dir:"rtl"},q.b||t))}
-  }
   units.forEach(function(u,i){
-    var card=h("div",{class:"card tc","data-i":i},
-      h("div",{class:"trow"},h("h3",{class:"th"},""),en?h("button",{class:"tg","data-t":"lang-sw",title:"EN / AR",onclick:function(){l.cl[i]=l.cl[i]==="ar"?"":"ar";save();fill(card,i)}},"EN"):null),
-      h("div",{class:"tb"}),h("div",{class:"tx",style:"display:none"}),h("div",{class:"tn mut"}));
-    rd.appendChild(card);fill(card,i);
+    var card=h("div",{class:"card tc","data-i":i},h("div",{class:"trow"},h("h3",{class:"th"},titleOf(i))),h("div",{class:"tb",dir:"auto"}));
+    card.querySelector(".tb").innerHTML=bh[i];rd.appendChild(card);
   });
-  box.appendChild(rd);
+  var rec=en?await dbGet("texts","bl:"+l.id):null,done=en&&blComplete(rec,units,l);
+  if(en){
+    var area=h("div",{"data-t":"bl-box"}),status=h("div",{});
+    var job=BLJOBS[l.id];
+    function paint(){
+      var r=(BLJOBS[l.id]&&BLJOBS[l.id].rec)||rec,j=BLJOBS[l.id],cards=[];
+      area.innerHTML="";
+      if(r&&r.sig===blSig(units))(r.chunks||[]).forEach(function(c){(c||[]).forEach(function(x){cards.push(x)})});
+      var running=j&&j.running,comp=r&&blComplete(r,units,l);
+      if(!gKey()&&!cards.length){
+        area.appendChild(h("div",{class:"card"},h("h3",{style:"margin:0 0 6px"},"🔑 فعّل الشرح بالعامية المصرية"),
+          h("div",{class:"mut"},"الشرح هنا بيتكتب بالعامية المصرية (60%) والإنجليزي (40%) بواسطة جيميناي، من غير ترجمة حرفية. محتاج مفتاح مجاني بتاعك:"),keySteps(),keyForm(function(){render()}),
+          h("div",{class:"mut",style:"margin-top:8px;font-size:13px"},"المفتاح بيتخزن على جهازك بس، ومحدش غيرك بيستخدمه. لحد ما تضيفه، الإنجليزي الأصلي ظاهر تحت.")));
+        return;
+      }
+      if(cards.length){var cw=h("div",{"data-t":"bl-cards"});cards.forEach(function(c){cw.appendChild(blCard(c))});area.appendChild(cw)}
+      if(running)area.appendChild(h("div",{class:"info"},j.msg||"جاري التجهيز…"));
+      else if(j&&j.err)area.appendChild(h("div",{class:"warn"},j.err.message,h("div",{style:"margin-top:8px"},h("button",{class:"btn sm","data-t":"bl-retry",onclick:function(){start()}},"حاول تاني"))));
+      else if(comp)area.appendChild(h("div",{class:"row",style:"margin:8px 0"},h("span",{class:"mut grow",style:"font-size:13px"},"شرح مولّد بالذكاء الاصطناعي من نص المحاضرة، راجعه مع الأصل."),h("button",{class:"btn s sm","data-t":"bl-regen",onclick:async function(){if(!confirm("تعيد توليد الشرح من الأول؟ (بيستهلك من الحصة المجانية)"))return;await dbDel("texts","bl:"+l.id);delete BLJOBS[l.id];rec=null;if(gKey())start();else render()}},"🔄 إعادة التوليد")));
+    }
+    function start(){
+      if(BLJOBS[l.id]&&BLJOBS[l.id].running)return;
+      var j={running:true,msg:"جاري التجهيز…",ui:{update:function(){if(view.name==="lecture"&&view.id===l.id&&(view.tab||"explain")==="explain"&&area.isConnected)paint()}}};
+      BLJOBS[l.id]=j;paint();blRun(l,units,j);
+    }
+    if(job&&job.running){job.ui={update:function(){if(area.isConnected)paint()}};}
+    box.appendChild(area);paint();
+    if(!done&&gKey()&&!(job&&(job.running||job.err)))start();
+  }
+  if(en){
+    var det=h("details",{class:"orig"},h("summary",{},"النص الإنجليزي الأصلي (للتظليل)"),rd);
+    if(!done)det.open=true;
+    box.appendChild(det);
+  }else box.appendChild(rd);
   box.appendChild(h("div",{class:"row",style:"margin:10px 0"},h("button",{class:"btn sm","data-t":"sec-hl",onclick:function(){
     var sel=window.getSelection(),t=sel?sel.toString().trim():"";
-    if(!t||t.length<2){toast("حدد جزء من النص الأول بإصبعك");return}
-    if(!rd.contains(sel.anchorNode)){toast("التحديد لازم يكون جوه نص المحاضرة");return}
-    var cd=sel.anchorNode.parentElement&&sel.anchorNode.parentElement.closest(".tc");if(cd&&sel.anchorNode.parentElement.closest(".tx")){toast("التظليل بيشتغل على النص الإنجليزي");return}
+    if(!t||t.length<2){toast("حدد جزء من النص الإنجليزي الأصلي بإصبعك الأول");return}
+    if(!rd.contains(sel.anchorNode)){toast("التظليل بيشتغل على النص الأصلي (افتحه من «النص الإنجليزي الأصلي»)");return}
     l.hl.push(t.slice(0,400));save();markAct();render()}},"🖍️ تظليل المحدد")));
   if(l.hl.length)box.appendChild(h("div",{class:"card"},h("h3",{},"التظليلات"),l.hl.map(function(t,i){return h("div",{class:"hl"},h("span",{},t.slice(0,120)),h("button",{class:"btn d sm",onclick:function(){l.hl.splice(i,1);save();render()}},"✕"))})));
   var ta=h("textarea",{placeholder:"ملاحظاتك على المحاضرة دي…","data-t":"sec-note",value:l.note||""});
@@ -882,6 +1012,7 @@ function menu(){
     h("button",{class:"opt","data-t":"m-export",onclick:function(){m.remove();exportAll()}},"💾 تصدير نسخة احتياطية (لنقل بياناتك لجهاز تاني)"),
     h("button",{class:"opt","data-t":"m-import",onclick:function(){m.remove();importAll()}},"📥 استيراد نسخة احتياطية"),
     h("button",{class:"opt","data-t":"m-ocr",onclick:function(){m.remove();prepOcr()}},"🔤 تجهيز قراءة الصور للأوفلاين (مرة واحدة)"),
+    h("button",{class:"opt","data-t":"m-key",onclick:function(){m.remove();keyModal()}},"🔑 مفتاح Gemini (الشرح بالعامية المصرية)"),
     h("button",{class:"opt",onclick:function(){m.remove();startTour()}},"❓ جولة تعريفية")]);
 }
 
@@ -895,7 +1026,7 @@ var TOUR=[
 {v:{name:"subject"},need:"subject",sel:"[data-t=s-search]",t:"البحث: اكتب أي كلمة وهيطلعلك المحاضرات اللي فيها."},
 {v:{name:"subject"},need:"subject",sel:"[data-t=s-secs]",t:"المحاضرات: كل ملف رفعته محاضرة. علّم المربع لما تخلصها، واستخدم ↑ ↓ لترتيبها، واضغط على اسمها لفتحها."},
 {v:{name:"lecture"},need:"lecture",sel:"[data-t=lec-tabs]",t:"جوه كل محاضرة 4 تابات: «Learn» (الشرح، من غير سلايد العنوان)، «Summary»، «Cards»، و«Quiz» (اختيار من متعدد)."},
-{v:{name:"lecture"},need:"lecture",sel:"[data-t=lang-sw]",t:"زرار EN/AR على كل كارت: بيظهر الترجمة العربية تحت الإنجليزي في الكارت ده بس (اضغط تاني تخفيها) (ترجمة آلية، محتاجة نت مرة واحدة وبعدها بتتحفظ).",fallback:"زرار EN/AR على كل كارت بيترجمه للعربي (ترجمة آلية)."},
+{v:{name:"lecture"},need:"lecture",sel:"[data-t=bl-box]",t:"المحاضرات الإنجليزي: شرح بالعامية المصرية (60%) والإنجليزي (40%) بيتولد بجيميناي بمفتاحك المجاني، ويتحفظ على جهازك. من غير مفتاح هتشوف الإنجليزي الأصلي وخطوات إضافة المفتاح.",fallback:"المحاضرات الإنجليزي بتتشرح بالعامية المصرية والإنجليزي بجيميناي (بمفتاحك المجاني من ☰ ← مفتاح Gemini). المحاضرات العربي بتظهر زي ما هي."},
 {v:{name:"lecture"},need:"lecture",sel:"[data-t=sec-hl]",t:"«تظليل المحدد»: حدد جزء من النص بإصبعك واضغط الزرار، والجزء هيتلون ويتحفظ."},
 {v:{name:"lecture"},need:"lecture",sel:"[data-t=sec-note]",t:"ملاحظاتك الشخصية على المحاضرة، بتتحفظ لوحدها."},
 {v:{name:"lecture"},need:"lecture",sel:"[data-t=sec-done]",t:"علّم «خلصت المحاضرة دي» وهتتحسب في الإحصائيات وخطة الامتحانات."},
