@@ -145,6 +145,15 @@ function dbGet(st,k){return tx(st,"readonly",function(s){return s.get(k)})}
 function dbPut(st,k,v){return tx(st,"readwrite",function(s){return s.put(v,k)})}
 function dbDel(st,k){return tx(st,"readwrite",function(s){return s.delete(k)})}
 function dbAll(st){return new Promise(function(res,rej){var o={};var t=db.transaction(st,"readonly");var c=t.objectStore(st).openCursor();c.onsuccess=function(){var x=c.result;if(x){o[x.key]=x.value;x.continue()}else res(o)};c.onerror=function(){rej(c.error)}})}
+function dbReplaceAll(state,texts,files){return new Promise(function(res,rej){
+  var t=db.transaction(["kv","texts","files"],"readwrite");
+  var ts=t.objectStore("texts"),fs=t.objectStore("files"),ks=t.objectStore("kv");
+  ts.clear();fs.clear();
+  Object.keys(texts).forEach(function(k){ts.put(texts[k],k)});
+  Object.keys(files).forEach(function(k){fs.put(files[k],k)});
+  ks.put(state,"state");
+  t.oncomplete=function(){res()};t.onerror=function(){rej(t.error)};t.onabort=function(){rej(t.error||new Error("aborted"))};
+})}
 
 /* ---------- state ---------- */
 var S;
@@ -1203,7 +1212,7 @@ function vBackup(m){
     h("button",{class:"btn","data-t":"bk-export",onclick:function(){exportAll()}},"💾 حفظ نسخة احتياطية (ملف ZIP)")));
   m.appendChild(h("div",{class:"card"},
     h("h3",{},"استرجاع نسخة"),
-    h("div",{class:"mut",style:"margin-bottom:10px"},"اختار ملف النسخة (.zip) اللي حفظته قبل كده. الاسترجاع بيمسح البيانات الحالية في الجهاز ده ويحط محتوى النسخة."),
+    h("div",{class:"mut",style:"margin-bottom:10px"},"اختار ملف النسخة (.zip) اللي حفظته قبل كده. الاسترجاع بيمسح البيانات الحالية في الجهاز ده ويحط محتوى النسخة. ولو الملف طلع بايظ أو ناقص، بياناتك الحالية بتفضل سليمة زي ما هي."),
     h("button",{class:"btn s","data-t":"bk-import",onclick:function(){importAll()}},"📥 استرجاع من ملف")));
   m.appendChild(h("div",{class:"card mut"},"نصيحة: بعد ما تضيف أو تخلص مواد، عدي هنا واحفظ نسخة جديدة. الزرارين دول موجودين كمان في قائمة ☰ فوق."));
 }
@@ -1225,15 +1234,24 @@ function importAll(){
   inp.onchange=async function(){
     var f=inp.files[0];if(!f)return;if(!confirm("الاستيراد هيمسح كل البيانات الحالية في الجهاز ده ويحط النسخة اللي اخترتها. تكمل؟"))return;
     try{
-      showProg("جاري الاستيراد…");await loadScript(CDN.jszip);var z=await window.JSZip.loadAsync(f);
-      var d=JSON.parse(await z.file("state.json").async("string")),meta=JSON.parse(await z.file("files.json").async("string"));
-      ["texts","files"].forEach(function(st){});
-      var old=[await dbAll("texts"),await dbAll("files")];
-      for(var k in old[0])await dbDel("texts",k);for(var k2 in old[1])await dbDel("files",k2);
-      for(var id in d.texts)await dbPut("texts",id,d.texts[id]);
-      for(var i=0;i<meta.length;i++){var mm=meta[i],b=await z.file("files/"+mm.id).async("blob");await dbPut("files",mm.id,{id:mm.id,sid:mm.sid,name:mm.name,type:mm.type,size:mm.size,blob:new Blob([b],{type:mm.type})})}
-      S=Object.assign(defState(),d.state);await dbPut("kv","state",S);hideProg();go({name:"home"});toast("تم الاستيراد");
-    }catch(e){hideProg();alert("ملف النسخة غير صالح: "+e.message)}
+      showProg("جاري فحص النسخة…");await loadScript(CDN.jszip);var z=await window.JSZip.loadAsync(f);
+      var sf=z.file("state.json"),ff=z.file("files.json");
+      if(!sf||!ff)throw new Error("الملف مش نسخة احتياطية من شيتات");
+      var d=JSON.parse(await sf.async("string")),meta=JSON.parse(await ff.async("string"));
+      if(!d||typeof d!=="object"||!d.state||typeof d.state!=="object"||!d.texts||typeof d.texts!=="object")throw new Error("state.json ناقص أو بايظ");
+      if(!Array.isArray(meta))throw new Error("files.json ناقص أو بايظ");
+      var frecs={};
+      for(var i=0;i<meta.length;i++){var mm=meta[i];
+        if(!mm||!mm.id)throw new Error("سجل ملف ناقص ("+i+")");
+        var ze=z.file("files/"+mm.id);if(!ze)throw new Error("ملف ناقص داخل النسخة: "+(mm.name||mm.id));
+        var b=await ze.async("blob");
+        frecs[mm.id]={id:mm.id,sid:mm.sid,name:mm.name,type:mm.type,size:mm.size,blob:new Blob([b],{type:mm.type})};
+      }
+      showProg("النسخة سليمة، جاري الاستيراد…");
+      var nstate=Object.assign(defState(),d.state);
+      await dbReplaceAll(nstate,d.texts,frecs);
+      S=nstate;hideProg();go({name:"home"});toast("تم الاستيراد");
+    }catch(e){hideProg();alert("ملف النسخة غير صالح: "+e.message+"\nبياناتك الحالية سليمة ولم تتغير.")}
   };inp.click();
 }
 async function prepOcr(){
