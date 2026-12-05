@@ -88,6 +88,8 @@ mark{background:#facc1540;color:inherit;border-radius:4px;padding:0 2px;box-shad
 .tabsrow{display:flex;gap:6px;overflow-x:auto}
 .ltab{flex:1;border:1px solid var(--br);background:var(--card);color:inherit;border-radius:12px;padding:10px 6px;font:inherit;font-weight:700;white-space:nowrap}
 .ltab.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.tc{padding:16px}.trow{direction:ltr;display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.th{margin:0 0 8px;text-align:start;font-size:18px;color:var(--ac)}.tb{white-space:pre-wrap;word-wrap:break-word;font-size:16px;line-height:1.9;user-select:text;-webkit-user-select:text}
+.tg{flex:none;border:2px solid var(--ac);background:transparent;color:var(--ac);border-radius:999px;min-width:54px;padding:6px 12px;font:inherit;font-weight:800;font-size:13px}.tg.ar{background:var(--ac);color:#fff}
 .ul{font-size:12px;opacity:.6;margin-bottom:2px}.uh{border:0;border-top:1px dashed var(--br);margin:10px 0}
 .dchip.d1{background:#34d399;border-color:#34d399;color:#06281d}.dchip.d2{background:#fbbf24;border-color:#fbbf24;color:#2b2000}.dchip.d3{background:#f87171;border-color:#f87171;color:#2e0707}
 </style></head><body>
@@ -528,7 +530,7 @@ async function doSearch(s,q,box){
   hits.forEach(function(r){box.appendChild(h("div",{class:"sec",style:"cursor:pointer",onclick:function(){go({name:"lecture",sid:s.id,id:r.x.id,tab:"explain",q:q})}},h("div",{class:"t"},h("div",{},"المحاضرة "+r.n+" · "+r.x.title),h("div",{class:"mut"},"…"+r.snip+"…"))))});
 }
 /* ---------- lecture (tabs) ---------- */
-var LTABS=[["explain","الشرح"],["summary","الملخص"],["cards","بطاقات"],["quiz","اختبار"]];
+var LTABS=[["explain","Learn"],["summary","Summary"],["cards","Cards"],["quiz","Quiz"]];
 function hlUnits(units,hl){
   var out=units.map(function(u){return esc(u)});
   (hl||[]).forEach(function(t){var e=esc(t);for(var i=0;i<out.length;i++){var k=out[i].indexOf(e);if(k>=0){out[i]=out[i].slice(0,k)+"<mark>"+e+"</mark>"+out[i].slice(k+e.length);break}}});
@@ -549,8 +551,12 @@ async function translateText(txt){
   }
   return out;
 }
-async function getTranslation(l,units,onProg){
+async function getTranslation(l,units,onProg,only){
   var key="tr:"+l.id,c=(await dbGet("texts",key))||{ar:[]},ar=c.ar||[];
+  if(only!=null){
+    if(typeof ar[only]!=="string"){ar[only]=units[only].trim()?await translateText(units[only]):"";await dbPut("texts",key,{ar:ar})}
+    return ar[only];
+  }
   for(var i=0;i<units.length;i++){
     if(typeof ar[i]==="string")continue;
     onProg(i+1,units.length);
@@ -579,28 +585,36 @@ async function vLecture(m){
   else runQuiz(box,makeMcq(text,10),true,s.id);
 }
 async function tabExplain(box,s,l,units,text){
-  var en=isEnglish(text),ar=en&&l.lang==="ar";
-  if(en){
-    box.appendChild(h("div",{class:"row",style:"margin-bottom:10px"},h("button",{class:"btn s","data-t":"lang-sw",onclick:function(){l.lang=ar?"":"ar";save();render()}},ar?"🌐 English الأصل":"🌐 الشرح بالعربي"),
-      h("span",{class:"mut"},ar?"ترجمة آلية للنص (ممكن تكون مش دقيقة)":"المحاضرة إنجليزي")));
-  }
-  var shown=units,note=null;
-  if(ar){
-    var wait=h("div",{class:"info"},"جاري الترجمة…");box.appendChild(wait);
-    try{shown=await getTranslation(l,units,function(i,n){wait.textContent="جاري الترجمة… "+i+" من "+n})}
-    catch(e){wait.className="warn";wait.textContent=e.message;shown=units;ar=false}
-    if(ar)wait.remove();
-  }
+  var en=isEnglish(text);
+  if(!l.cl)l.cl={};
   if(l.img){var f=await dbGet("files",l.fid);if(f){var im=h("img",{src:URL.createObjectURL(f.blob),style:"max-width:100%;border-radius:12px;margin-bottom:10px"});box.appendChild(im)}}
-  var html=ar?shown.map(function(u){return esc(u)}):hlUnits(shown,l.hl);
-  var rd=h("div",{class:"reader","data-t":"sec-text",dir:ar?"rtl":"auto"});
-  rd.innerHTML=html.map(function(u,i){var lb=unitLabel(l,i);return (lb?'<div class="ul">'+lb+"</div>":"")+"<div>"+u+"</div>"+(i<html.length-1?'<hr class="uh">':"")}).join("");
+  var rd=h("div",{class:"tcards","data-t":"sec-text"});
+  function split(u){var t=u.replace(/^\s+/,""),k=t.indexOf("\n");if(k<0)return{h:"",b:t};var hd=t.slice(0,k).trim();if(hd.length>90||hd.length<2)return{h:"",b:t};return{h:hd,b:t.slice(k+1).trim()}}
+  var sp=units.map(split),bh=hlUnits(sp.map(function(x){return x.b}),l.hl);
+  function titleOf(i){return sp[i].h||unitLabel(l,i)||("Part "+(i+1))}
+  function fill(card,i){
+    var ar=en&&l.cl[i]==="ar",tg=card.querySelector(".tg"),hd=card.querySelector(".th"),bd=card.querySelector(".tb");
+    if(tg){tg.textContent=ar?"AR":"EN";tg.className="tg"+(ar?" ar":"")}
+    card.querySelector(".tn").textContent="";
+    if(!ar){hd.textContent=titleOf(i);hd.dir="auto";bd.dir="auto";bd.innerHTML=bh[i];return}
+    var tr=l._tr&&l._tr[i];
+    if(typeof tr==="string"){showTr(tr);return}
+    bd.textContent="…";
+    getTranslation(l,units,function(){},i).then(function(t){l._tr=l._tr||{};l._tr[i]=t;if(l.cl[i]==="ar")showTr(t)}).catch(function(e){l.cl[i]="";save();fill(card,i);card.querySelector(".tn").textContent=e.message});
+    function showTr(t){var q=split(t);hd.textContent=q.h||titleOf(i);hd.dir="auto";bd.dir="rtl";bd.textContent=q.b||t;}
+  }
+  units.forEach(function(u,i){
+    var card=h("div",{class:"card tc","data-i":i},
+      h("div",{class:"trow"},h("h3",{class:"th"},""),en?h("button",{class:"tg","data-t":"lang-sw",title:"EN / AR",onclick:function(){l.cl[i]=l.cl[i]==="ar"?"":"ar";save();fill(card,i)}},"EN"):null),
+      h("div",{class:"tb"}),h("div",{class:"tn mut"}));
+    rd.appendChild(card);fill(card,i);
+  });
   box.appendChild(rd);
   box.appendChild(h("div",{class:"row",style:"margin:10px 0"},h("button",{class:"btn sm","data-t":"sec-hl",onclick:function(){
-    if(ar){toast("التظليل بيشتغل على النص الأصلي");return}
     var sel=window.getSelection(),t=sel?sel.toString().trim():"";
     if(!t||t.length<2){toast("حدد جزء من النص الأول بإصبعك");return}
     if(!rd.contains(sel.anchorNode)){toast("التحديد لازم يكون جوه نص المحاضرة");return}
+    var cd=sel.anchorNode.parentElement&&sel.anchorNode.parentElement.closest(".tc");if(cd&&l.cl[cd.dataset.i]==="ar"){toast("التظليل بيشتغل على النص الأصلي (EN)");return}
     l.hl.push(t.slice(0,400));save();markAct();render()}},"🖍️ تظليل المحدد")));
   if(l.hl.length)box.appendChild(h("div",{class:"card"},h("h3",{},"التظليلات"),l.hl.map(function(t,i){return h("div",{class:"hl"},h("span",{},t.slice(0,120)),h("button",{class:"btn d sm",onclick:function(){l.hl.splice(i,1);save();render()}},"✕"))})));
   var ta=h("textarea",{placeholder:"ملاحظاتك على المحاضرة دي…","data-t":"sec-note",value:l.note||""});
@@ -849,8 +863,8 @@ var TOUR=[
 {v:{name:"subject"},need:"subject",sel:"[data-t=s-stats]",t:"إحصائيات المادة دي لوحدها: المحاضرات اللي خلصت، وقت المذاكرة، نتايج الاختبارات."},
 {v:{name:"subject"},need:"subject",sel:"[data-t=s-search]",t:"البحث: اكتب أي كلمة وهيطلعلك المحاضرات اللي فيها."},
 {v:{name:"subject"},need:"subject",sel:"[data-t=s-secs]",t:"المحاضرات: كل ملف رفعته محاضرة. علّم المربع لما تخلصها، واستخدم ↑ ↓ لترتيبها، واضغط على اسمها لفتحها."},
-{v:{name:"lecture"},need:"lecture",sel:"[data-t=lec-tabs]",t:"جوه كل محاضرة 4 تابات: «الشرح» (من غير سلايد العنوان)، «الملخص»، «بطاقات»، و«اختبار» (اختيار من متعدد)."},
-{v:{name:"lecture"},need:"lecture",sel:"[data-t=lang-sw]",t:"زرار «الشرح بالعربي»: بيظهر مع المحاضرات الإنجليزي ويترجم الشرح للعربي (ترجمة آلية، محتاجة نت مرة واحدة وبعدها بتتحفظ).",fallback:"زرار «الشرح بالعربي» بيظهر في المحاضرات الإنجليزي ويترجم الشرح (ترجمة آلية، محتاجة نت مرة واحدة)."},
+{v:{name:"lecture"},need:"lecture",sel:"[data-t=lec-tabs]",t:"جوه كل محاضرة 4 تابات: «Learn» (الشرح، من غير سلايد العنوان)، «Summary»، «Cards»، و«Quiz» (اختيار من متعدد)."},
+{v:{name:"lecture"},need:"lecture",sel:"[data-t=lang-sw]",t:"زرار EN/AR على كل كارت: بيترجم الكارت ده بس للعربي (ترجمة آلية، محتاجة نت مرة واحدة وبعدها بتتحفظ).",fallback:"زرار EN/AR على كل كارت بيترجمه للعربي (ترجمة آلية)."},
 {v:{name:"lecture"},need:"lecture",sel:"[data-t=sec-hl]",t:"«تظليل المحدد»: حدد جزء من النص بإصبعك واضغط الزرار، والجزء هيتلون ويتحفظ."},
 {v:{name:"lecture"},need:"lecture",sel:"[data-t=sec-note]",t:"ملاحظاتك الشخصية على المحاضرة، بتتحفظ لوحدها."},
 {v:{name:"lecture"},need:"lecture",sel:"[data-t=sec-done]",t:"علّم «خلصت المحاضرة دي» وهتتحسب في الإحصائيات وخطة الامتحانات."},
