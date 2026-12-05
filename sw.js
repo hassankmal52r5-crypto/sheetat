@@ -1,5 +1,5 @@
 const PREFIX = "sheetat-";
-const CACHE = PREFIX + "v25";
+const CACHE = PREFIX + "v26";
 const ASSETS = ["./", "index.html", "manifest.webmanifest", "icon.svg"];
 const LIBS = [
   "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js",
@@ -31,12 +31,22 @@ self.addEventListener("fetch", (e) => {
   if (same && !url.pathname.startsWith(new URL(self.registration.scope).pathname)) return;
   e.respondWith((async () => {
     const c = await caches.open(CACHE);
-    const hit = (await c.match(e.request, { ignoreSearch: true })) || (e.request.mode === "navigate" ? await c.match("index.html") : null);
-    const net = fetch(e.request).then((res) => { if (res && res.ok) c.put(e.request, res.clone()); return res; }).catch(() => null);
-    if (hit) { e.waitUntil(net); return inj(hit, e.request); }
-    const res = await net;
-    if (res) return inj(res, e.request);
-    return new Response("offline", { status: 503, headers: { "content-type": "text/plain" } });
+    if (cdn) {
+      const hit0 = await c.match(e.request);
+      if (hit0) return hit0;
+      const r0 = await fetch(e.request).catch(() => null);
+      if (r0 && r0.ok) c.put(e.request, r0.clone());
+      return r0 || Response.error();
+    }
+    try {
+      const res = await fetch(e.request, { cache: "no-store" });
+      if (res && res.ok) c.put(e.request, res.clone());
+      return inj(res, e.request);
+    } catch (err) {
+      const hit = (await c.match(e.request, { ignoreSearch: true })) || (e.request.mode === "navigate" ? await c.match("index.html") : null);
+      if (hit) return inj(hit, e.request);
+      return new Response("offline", { status: 503, headers: { "content-type": "text/plain" } });
+    }
   })());
 });
 function inj(res, req) {
