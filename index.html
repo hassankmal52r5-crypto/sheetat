@@ -374,12 +374,13 @@ function stripObj(text){
   return lines.slice(i).join("\n");
 }
 function cleanFront(units){
-  var cur=units.map(function(u,i){return {t:u,i:i}}),res=[];
+  var NUMLINE=/^\s*(\(?\d{1,4}\)?|i{1,3}|iv|vi{0,3}|ix|x{1,3}|(page|slide|p\.|صفحة|شريحة)\s*\d{1,4}|\d{1,4}\s*[\/of]+\s*\d{1,4}|[-–—]\s*\d{1,4}\s*[-–—])\s*$/i;
+  var cur=units.map(function(u,i){return {t:String(u).split("\n").filter(function(l){return !NUMLINE.test(l)}).join("\n"),i:i}}),res=[];
   for(var k=0;k<cur.length;k++){
     var t=cur[k].t;
     if(k===0||res.length===0){var r=cleanUnit(t);if(r.cut)t=r.text}
     if(k<3){var t2=stripObj(t);t=t2}
-    if(String(t).trim())res.push({t:t,i:cur[k].i});
+    if(String(t).trim()&&/[\p{L}]/u.test(t))res.push({t:t,i:cur[k].i});
   }
   if(!res.length){var o=units.slice();o.idx=o.map(function(_,i){return i});return o}
   var out=res.map(function(x){return x.t});out.idx=res.map(function(x){return x.i});out.drop=res[0].i;return out;
