@@ -1211,10 +1211,22 @@ function selRender(){
   document.body.appendChild(ov);SELX.ov=ov;
   if(SELX.tr[text])selPaint(res,SELX.tr[text]);
 }
+function selPlain(t){
+  return String(t).split("\n").map(function(ln){return ln.trim().replace(/^#{1,6}\s*/,"").replace(/#+\s*$/,"").replace(/^[-*•]\s+/,"").replace(/\*\*/g,"")}).filter(Boolean).join(". ");
+}
 function selPaint(res,t){
   res.innerHTML="";
-  var sp=h("button",{class:"btn s sm","data-t":"sel-speak-ar",onclick:function(){selSpeak(t,"ar-SA",sp)}},"🔊 نطق الترجمة");
-  res.appendChild(h("div",{class:"seltx",dir:"rtl"},t));res.appendChild(sp);
+  var clean=String(t).replace(/\r/g,"");
+  var sp=h("button",{class:"btn s sm","data-t":"sel-speak-ar",onclick:function(){selSpeak(selPlain(clean),"ar-SA",sp)}},"🔊 نطق الترجمة");
+  var box=h("div",{class:"seltx",dir:"rtl"});
+  clean.split("\n").forEach(function(ln){
+    ln=ln.trim();if(!ln)return;
+    var hd=ln.match(/^#{1,6}\s*(.*?)\s*#*$/),m=ln.match(/^[-*•]\s+(.*)$/),row;
+    if(hd&&hd[1]){row=h("div",{class:"bp"});row.appendChild(h("b",{},hd[1].replace(/\*\*/g,"")))}
+    else{row=h("div",{class:m?"bli":"bp"});if(m)row.appendChild(document.createTextNode("• "));mdLine(row,m?m[1]:ln)}
+    box.appendChild(row);
+  });
+  res.appendChild(box);res.appendChild(sp);
 }
 async function selTranslate(text,res,btn){
   if(SELX.tr[text]){selPaint(res,SELX.tr[text]);return}
