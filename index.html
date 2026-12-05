@@ -1014,6 +1014,7 @@ var TOUR=[
 {v:{name:"subject"},need:"subject",sel:"[data-t=s-secs]",t:"المحاضرات: كل ملف رفعته محاضرة. علّم المربع لما تخلصها، واستخدم ↑ ↓ لترتيبها، واضغط على اسمها لفتحها."},
 {v:{name:"lecture"},need:"lecture",sel:"[data-t=lec-tabs]",t:"جوه كل محاضرة 4 تابات: «Learn» (الشرح، من غير سلايد العنوان)، «Summary»، «Cards»، و«Quiz» (اختيار من متعدد)."},
 {v:{name:"lecture"},need:"lecture",sel:"[data-t=bl-box]",t:"المحاضرات الإنجليزي: شرح بالعامية المصرية (60%) والإنجليزي (40%) بيتولد بجيميناي بمفتاحك المجاني، ويتحفظ على جهازك. من غير مفتاح هتشوف خطوات إضافة المفتاح.",fallback:"المحاضرات الإنجليزي بتتشرح بالعامية المصرية والإنجليزي بجيميناي (بمفتاحك المجاني من ☰ ← مفتاح Gemini). المحاضرات العربي بتظهر زي ما هي."},
+{v:{name:"lecture"},need:"lecture",sel:"[data-t=sec-text],[data-t=bl-cards]",t:"حدد أي كلمة أو جملة في الشرح بإصبعك: هتظهر لك شاشة صغيرة تحت فيها «ترجمة علمية» بالعربي (بمفتاح جيميناي) وزرار «نطق».",fallback:"حدد كلمة في الشرح بتظهر ترجمتها ونطقها."},
 {v:{name:"lecture"},need:"lecture",sel:"[data-t=sec-done]",t:"علّم «خلصت المحاضرة دي» وهتتحسب في الإحصائيات وخطة الامتحانات."},
  {v:{name:"schedule"},sel:"[data-t=tab-schedule]",t:"تاب «جدول المذاكرة»."},
  {v:{name:"schedule"},sel:"[data-t=sch-cfg]",t:"حدد كام ساعة فاضية في كل يوم. الجدول بيتوزع على موادك لوحده، ولو ضفت أو حذفت مادة بيتعدل."},
@@ -1126,6 +1127,66 @@ function pomoPanel(){
     h("div",{class:"mut",style:"margin-top:10px"},"دقايق التركيز بتتضاف على وقت المذاكرة والأيام المتتالية في الإحصائيات. بيشتغل أوفلاين.")]);
   PM.panel={m:m,time:time,label:label,bar:bar,go:go,today:today2};pomoUpdate();
 }
+
+/* ---------- selection helper: scientific Arabic translation + pronounce ---------- */
+var SELX={sheet:null,text:"",tm:0,tr:{},speaking:0};
+function selLang(t){var a=(t.match(/[\u0600-\u06FF]/g)||[]).length,l=(t.match(/[A-Za-z]/g)||[]).length;return a>l?"ar-SA":"en-US"}
+function selSpeak(text,lang,btn){
+  var ss=window.speechSynthesis;
+  if(!ss||typeof SpeechSynthesisUtterance==="undefined"){toast("جهازك مش بيدعم النطق");return}
+  if(ss.speaking){ss.cancel();if(SELX.speaking===btn){SELX.speaking=0;return}}
+  var u=new SpeechSynthesisUtterance(text);u.lang=lang;u.rate=lang==="en-US"?0.9:0.95;
+  var vs=ss.getVoices?ss.getVoices():[],pre=lang.slice(0,2),v=vs.filter(function(x){return x.lang&&x.lang.toLowerCase().indexOf(lang.toLowerCase())===0})[0]||vs.filter(function(x){return x.lang&&x.lang.toLowerCase().indexOf(pre)===0})[0];
+  if(v)u.voice=v;
+  var lab=btn.getAttribute("data-lab")||btn.textContent;btn.setAttribute("data-lab",lab);
+  function done(){SELX.speaking=0;btn.textContent=lab}
+  u.onend=done;u.onerror=done;SELX.speaking=btn;btn.textContent="⏹ إيقاف";
+  ss.speak(u);
+}
+function selHide(){if(SELX.sheet){SELX.sheet.remove();SELX.sheet=null}SELX.text="";try{window.speechSynthesis&&window.speechSynthesis.cancel()}catch(e){}SELX.speaking=0}
+function selShow(text){
+  if(SELX.sheet&&SELX.text===text)return;
+  var keep=SELX.sheet&&SELX.sheet.querySelector("[data-t=sel-res]");
+  if(SELX.sheet)SELX.sheet.remove();
+  SELX.text=text;
+  var res=h("div",{class:"selres","data-t":"sel-res",dir:"rtl"}),
+      snip=h("div",{class:"selsn",dir:"auto"},text.length>140?text.slice(0,140)+"…":text),
+      sp=h("button",{class:"btn s sm","data-t":"sel-speak",onclick:function(){selSpeak(text,selLang(text),sp)}},"🔊 نطق"),
+      tr=h("button",{class:"btn sm","data-t":"sel-tr",onclick:function(){selTranslate(text,res,tr)}},"🌐 ترجمة علمية"),
+      x=h("button",{class:"btn d sm","aria-label":"إغلاق",onclick:function(){selHide();try{getSelection().removeAllRanges()}catch(e){}}},"✕");
+  var sh=h("div",{class:"selsheet","data-t":"sel-sheet"},h("div",{class:"selrow"},snip,x),h("div",{class:"selrow",style:"justify-content:flex-start"},tr,sp),res);
+  sh.addEventListener("pointerdown",function(e){if(e.target.tagName!=="TEXTAREA")e.preventDefault()});
+  sh.addEventListener("mousedown",function(e){e.preventDefault()});
+  document.body.appendChild(sh);SELX.sheet=sh;
+  if(SELX.tr[text])selPaint(res,SELX.tr[text]);
+}
+function selPaint(res,t){
+  res.innerHTML="";
+  var sp=h("button",{class:"btn s sm","data-t":"sel-speak-ar",onclick:function(){selSpeak(t,"ar-SA",sp)}},"🔊 نطق الترجمة");
+  res.appendChild(h("div",{class:"seltx",dir:"rtl"},t));res.appendChild(sp);
+}
+async function selTranslate(text,res,btn){
+  if(SELX.tr[text]){selPaint(res,SELX.tr[text]);return}
+  var key=gKey();
+  if(!key){res.innerHTML="";res.appendChild(h("div",{class:"mut"},"الترجمة العلمية بتشتغل بمفتاح جيميناي بتاعك. ",h("button",{class:"btn sm",onclick:function(){keyModal()}},"🔑 أضف المفتاح")));return}
+  btn.disabled=true;res.innerHTML="";res.appendChild(h("div",{class:"mut"},"جاري الترجمة…"));
+  try{
+    var p="أنت مترجم علمي وطبي متخصص. ترجم النص التالي إلى العربية الفصحى ترجمة علمية دقيقة باستخدام المصطلح العلمي العربي المعتمد، وضع المصطلح الإنجليزي بين قوسين بعد أول ذكر له. لو النص كلمة أو مصطلح واحد، اكتب ترجمته العلمية ثم سطرا واحدا قصيرا يوضح معناه. لو النص مختلط بين العامية المصرية والإنجليزية، حوّله كله إلى فصحى علمية. اكتب الترجمة فقط بدون مقدمات ولا شرح إضافي ولا أي إضافات من خارج النص.\n\nالنص:\n"+text;
+    var out=(await gGen(key,p)).trim();
+    SELX.tr[text]=out;
+    if(SELX.text===text&&res.isConnected)selPaint(res,out);
+  }catch(e){if(res.isConnected){res.innerHTML="";res.appendChild(h("div",{class:"warn"},(e&&e.message)||"فشلت الترجمة. جرب تاني."))}}
+  btn.disabled=false;
+}
+function selCheck(){
+  var s=window.getSelection?window.getSelection():null,t=s?s.toString().replace(/\s+/g," ").trim():"";
+  if(!s||!t||t.length<2||t.length>700||!s.anchorNode){if(SELX.sheet&&!(document.activeElement&&SELX.sheet.contains(document.activeElement)))selHide();return}
+  var n=s.anchorNode,el=n.nodeType===1?n:n.parentElement;
+  if(!el||!el.closest(".tc")){return}
+  selShow(t);
+}
+document.addEventListener("selectionchange",function(){clearTimeout(SELX.tm);SELX.tm=setTimeout(selCheck,350)});
+(function(){var st=document.createElement("style");st.textContent=".selsheet{position:fixed;left:8px;right:8px;bottom:10px;z-index:95;max-width:560px;margin:0 auto;background:var(--card);border:1px solid var(--ac);border-radius:16px;padding:10px 12px;box-shadow:0 8px 30px #000a;max-height:55vh;overflow:auto}.selrow{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px}.selsn{flex:1;font-size:14px;color:var(--mut);max-height:3.2em;overflow:hidden}.selres{margin-top:2px}.seltx{font-size:17px;line-height:1.8;margin-bottom:8px;white-space:pre-wrap}.selsheet .btn.sm{padding:8px 12px;font-size:14px}.selsheet button:disabled{opacity:.6}";document.head.appendChild(st)})();
 
 /* ---------- boot ---------- */
 function online(){var d=$("#dot");if(d)d.classList.toggle("on",navigator.onLine)}
