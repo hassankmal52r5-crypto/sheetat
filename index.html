@@ -751,7 +751,7 @@ async function tabExplain(box,s,l,units,text){
       if(!gKey()&&!cards.length){
         area.appendChild(h("div",{class:"card"},h("h3",{style:"margin:0 0 6px"},"🔑 فعّل الشرح بالعامية المصرية"),
           h("div",{class:"mut"},"الشرح هنا بيتكتب بالعامية المصرية (60%) والإنجليزي (40%) بواسطة جيميناي، من غير ترجمة حرفية. محتاج مفتاح مجاني بتاعك:"),keySteps(),keyForm(function(){render()}),
-          h("div",{class:"mut",style:"margin-top:8px;font-size:13px"},"المفتاح بيتخزن على جهازك بس، ومحدش غيرك بيستخدمه. لحد ما تضيفه، الإنجليزي الأصلي ظاهر تحت.")));
+          h("div",{class:"mut",style:"margin-top:8px;font-size:13px"},"المفتاح بيتخزن على جهازك بس، ومحدش غيرك بيستخدمه.")));
         return;
       }
       if(cards.length){var cw=h("div",{"data-t":"bl-cards"});cards.forEach(function(c){cw.appendChild(blCard(c))});area.appendChild(cw)}
@@ -768,20 +768,7 @@ async function tabExplain(box,s,l,units,text){
     box.appendChild(area);paint();
     if(!done&&gKey()&&!(job&&(job.running||job.err)))start();
   }
-  if(en){
-    var det=h("details",{class:"orig"},h("summary",{},"النص الإنجليزي الأصلي (للتظليل)"),rd);
-    if(!done)det.open=true;
-    box.appendChild(det);
-  }else box.appendChild(rd);
-  box.appendChild(h("div",{class:"row",style:"margin:10px 0"},h("button",{class:"btn sm","data-t":"sec-hl",onclick:function(){
-    var sel=window.getSelection(),t=sel?sel.toString().trim():"";
-    if(!t||t.length<2){toast("حدد جزء من النص الإنجليزي الأصلي بإصبعك الأول");return}
-    if(!rd.contains(sel.anchorNode)){toast("التظليل بيشتغل على النص الأصلي (افتحه من «النص الإنجليزي الأصلي»)");return}
-    l.hl.push(t.slice(0,400));save();markAct();render()}},"🖍️ تظليل المحدد")));
-  if(l.hl.length)box.appendChild(h("div",{class:"card"},h("h3",{},"التظليلات"),l.hl.map(function(t,i){return h("div",{class:"hl"},h("span",{},t.slice(0,120)),h("button",{class:"btn d sm",onclick:function(){l.hl.splice(i,1);save();render()}},"✕"))})));
-  var ta=h("textarea",{placeholder:"ملاحظاتك على المحاضرة دي…","data-t":"sec-note",value:l.note||""});
-  ta.oninput=function(){l.note=ta.value;save()};
-  box.appendChild(h("div",{class:"card"},h("h3",{},"ملاحظاتي"),ta));
+  if(!en)box.appendChild(rd);
 }
 function tabSummary(box,text){
   var ss=summarize(text),kw=keywords(text,12);
@@ -1026,9 +1013,7 @@ var TOUR=[
 {v:{name:"subject"},need:"subject",sel:"[data-t=s-search]",t:"البحث: اكتب أي كلمة وهيطلعلك المحاضرات اللي فيها."},
 {v:{name:"subject"},need:"subject",sel:"[data-t=s-secs]",t:"المحاضرات: كل ملف رفعته محاضرة. علّم المربع لما تخلصها، واستخدم ↑ ↓ لترتيبها، واضغط على اسمها لفتحها."},
 {v:{name:"lecture"},need:"lecture",sel:"[data-t=lec-tabs]",t:"جوه كل محاضرة 4 تابات: «Learn» (الشرح، من غير سلايد العنوان)، «Summary»، «Cards»، و«Quiz» (اختيار من متعدد)."},
-{v:{name:"lecture"},need:"lecture",sel:"[data-t=bl-box]",t:"المحاضرات الإنجليزي: شرح بالعامية المصرية (60%) والإنجليزي (40%) بيتولد بجيميناي بمفتاحك المجاني، ويتحفظ على جهازك. من غير مفتاح هتشوف الإنجليزي الأصلي وخطوات إضافة المفتاح.",fallback:"المحاضرات الإنجليزي بتتشرح بالعامية المصرية والإنجليزي بجيميناي (بمفتاحك المجاني من ☰ ← مفتاح Gemini). المحاضرات العربي بتظهر زي ما هي."},
-{v:{name:"lecture"},need:"lecture",sel:"[data-t=sec-hl]",t:"«تظليل المحدد»: حدد جزء من النص بإصبعك واضغط الزرار، والجزء هيتلون ويتحفظ."},
-{v:{name:"lecture"},need:"lecture",sel:"[data-t=sec-note]",t:"ملاحظاتك الشخصية على المحاضرة، بتتحفظ لوحدها."},
+{v:{name:"lecture"},need:"lecture",sel:"[data-t=bl-box]",t:"المحاضرات الإنجليزي: شرح بالعامية المصرية (60%) والإنجليزي (40%) بيتولد بجيميناي بمفتاحك المجاني، ويتحفظ على جهازك. من غير مفتاح هتشوف خطوات إضافة المفتاح.",fallback:"المحاضرات الإنجليزي بتتشرح بالعامية المصرية والإنجليزي بجيميناي (بمفتاحك المجاني من ☰ ← مفتاح Gemini). المحاضرات العربي بتظهر زي ما هي."},
 {v:{name:"lecture"},need:"lecture",sel:"[data-t=sec-done]",t:"علّم «خلصت المحاضرة دي» وهتتحسب في الإحصائيات وخطة الامتحانات."},
  {v:{name:"schedule"},sel:"[data-t=tab-schedule]",t:"تاب «جدول المذاكرة»."},
  {v:{name:"schedule"},sel:"[data-t=sch-cfg]",t:"حدد كام ساعة فاضية في كل يوم. الجدول بيتوزع على موادك لوحده، ولو ضفت أو حذفت مادة بيتعدل."},
